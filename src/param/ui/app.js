@@ -41,7 +41,7 @@ function save() {
 const link = () => {
   const h = new URLSearchParams({ e: st.eq, c: st.cons, a: String(st.a), at: st.aText, q: `${st.q.op}:${st.q.n ?? ''}` });
   const local = /^https?:\/\/(localhost|127\.|\[::1\])/.test(location.origin);
-  return `${local ? 'https://flew96.github.io/facets/params/' : location.origin + location.pathname}#${h}`;
+  return `${local ? 'https://flew96.github.io/math/params/' : location.origin + location.pathname}#${h}`;
 };
 Object.assign(st, load() || {}, fromHash() || {});
 if (location.hash) history.replaceState(null, '', location.pathname);
