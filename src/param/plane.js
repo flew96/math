@@ -6,6 +6,7 @@ import { solveAt } from './roots.js';
 const swapped = (P) => ({
   ...P,
   L: (u, v, t) => P.L(v, u, t), R: (u, v, t) => P.R(v, u, t), ok: (u, v, t) => P.ok(v, u, t),
+  M: P.M && ((u, v, t) => P.M(v, u, t)),
   bounds: P.bounds.map((b) => (u, v) => b(v, u)), edges: P.edges.map((b) => (u, v) => b(v, u)),
 });
 

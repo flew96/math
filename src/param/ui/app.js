@@ -20,6 +20,7 @@ const st = {
   mode: 'y', q: { ...EXAMPLES[0].q }, task: EXAMPLES[0].text,
 };
 let P = null, now = null, segments = null, sweeping = false;
+let partial = false; // разбору не хватило вычислений (sweep: budget) — ответ может быть неточным
 let showCase = false; // только что выбрали пример: когда разбор готов, поставить a, при котором выполнено условие
 const sys = () => !!P?.system;
 
@@ -157,6 +158,7 @@ async function runSweep() {
   sweeping = false;
   renderProgress(1);
   segments = r.segments;
+  partial = !!r.partial;
   plot.setSegments(segments);
   if (showCase) {
     showCase = false;
@@ -319,6 +321,7 @@ function renderAnswer() {
   $('#q-n').hidden = op === 'none' || op === 'inf';
   $('#q-word').textContent = op === 'none' || op === 'inf' ? '' : countWord(Number(n) || 0, sys());
   const out = $('#q-answer');
+  $('#q-partial').hidden = !(P && segments && partial);
   if (!P) { out.textContent = ''; return; }
   if (!segments) { out.innerHTML = '<span class="wait">считаю…</span>'; return; }
   out.innerHTML = `<b>${esc(answer(segments, PRED[op](Number(n) || 0)).text)}</b>`;

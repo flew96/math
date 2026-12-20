@@ -114,6 +114,8 @@ body.param-page.typing :is(.stage .sheet, .side.right .pane) { opacity: .45; tra
 }
 .answer b { font-weight: 400; }
 .answerline .ib { margin-top: 6px; }
+.note.partial { color: var(--warn); }
+.note[hidden] { display: none; }
 .method { padding: 0 4px; }
 
 /* подписи под чертежом */

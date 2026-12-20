@@ -271,6 +271,7 @@ function asPlane(C, a) {
   return {
     ...C,
     L: (x, y, t) => C.L(x, a, t, y), R: (x, y, t) => C.R(x, a, t, y), ok: () => true,
+    M: C.M && ((x, y, t) => C.M(x, a, t, y)),
     bounds: C.bounds.map((b) => (x, y) => b(x, a, y)), edges: C.edges.map((b) => (x, y) => b(x, a, y)),
   };
 }

@@ -361,6 +361,30 @@ function js(n) {
 
 const build = (body) => new Function('H', `return (x,a,t,y)=>${body};`)(H);
 
+/**
+ * Величина слагаемых, из которых складывается значение: |u| + |v| у суммы и разности, |u|·|v| у
+ * произведения… У корня значение почти ноль, а ошибка округления пропорциональна именно этой
+ * величине: x⁴ − a²x² при x ≈ 700 — разность чисел ~10¹¹, и у корня она «шумит» на 10⁻⁵.
+ */
+function mjs(n) {
+  switch (n.k) {
+    case 'num': return `(${Math.abs(n.v)})`;
+    case 'var': return `Math.abs(${n.v})`;
+    case 'neg': case 'abs': return mjs(n.a);
+    case '+': case '-': return `(${mjs(n.a)}+${mjs(n.b)})`;
+    case '*': return `(${mjs(n.a)}*${mjs(n.b)})`;
+    case '/': return `Math.abs(H.div(${mjs(n.a)},${js(n.b)},t))`;
+    case '^':
+      if (n.b.k === 'num' && Number.isInteger(n.b.v) && n.b.v >= 0) return `Math.pow(${mjs(n.a)},${n.b.v})`;
+      break;
+    case 'fn':
+      if (n.f === 'abs') return mjs(n.args[0]);
+      if (n.f === 'cbrt') return `Math.cbrt(${mjs(n.args[0])})`;
+      break;
+  }
+  return `Math.abs(${js(n)})`;
+}
+
 /** Выражение → функция (x, a, t, y) */
 export const compileExpr = (n) => build(js(n));
 
@@ -424,8 +448,8 @@ const TRIG = new Set(['sin', 'cos', 'tg', 'ctg']);
 const periodic = (n) => !!n && typeof n === 'object' && ((n.k === 'fn' && TRIG.has(n.f) && uses(n.args[0], 'x')) || periodic(n.a) || periodic(n.b) || (n.args || []).some(periodic));
 
 /**
- * Готовая к счёту задача: { L, R, ok, bounds, edges, usesA, usesX, periodic, eq, cons }.
- * L, R — левая и правая части (x, a, t); ok — выполнены ли ограничения на x;
+ * Готовая к счёту задача: { L, R, M, ok, bounds, edges, usesA, usesX, periodic, eq, cons }.
+ * L, R — левая и правая части (x, a, t); M — величина слагаемых обеих частей (для допуска); ok — выполнены ли ограничения на x;
  * bounds и edges — функции (x, a) выражений-границ.
  */
 export function compileProblem(eqSrc, consSrc = '') {
@@ -446,6 +470,7 @@ export function compileAst(eq, cons, { allowY = false } = {}) {
   return {
     eq, cons,
     L: plain(eq.left), R: plain(eq.right),
+    M: build(`(${mjs(eq.left)}+${mjs(eq.right)})`),
     ok: build(okBody),
     bounds: bnd, edges: edg,
     usesA: uses(eq.left, 'a') || uses(eq.right, 'a') || consUse(cons, 'a'),
