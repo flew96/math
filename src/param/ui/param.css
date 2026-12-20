@@ -11,6 +11,8 @@ i, .m { font-family: var(--math); font-style: italic; }
   background: var(--raised); border-radius: 10px; box-shadow: var(--shadow);
 }
 .modes[hidden] { display: none; }
+/* пока пишут уравнение, старый чертёж и ответы приглушены: посчитаем, когда допишут */
+body.param-page.typing :is(.stage .sheet, .side.right .pane) { opacity: .45; transition: opacity .2s; }
 .modes button { min-height: 28px; padding: 0 10px; border: none; background: transparent; color: var(--ink-2); border-radius: 8px; font-size: 13px; }
 .modes button:hover { color: var(--ink); background: transparent; }
 .modes button[aria-selected=true] { background: var(--card); color: var(--ink); font-weight: 500; box-shadow: inset 0 0 0 1px var(--line); }

@@ -58,6 +58,9 @@ plot.mode = st.mode;
 let planeTimer = 0;
 function requestPlane() {
   if (!P || (plot.mode !== 'xa' && plot.mode !== 'xy') || planeTimer) return;
+  // линии, которые рисуются графиком функции, в фоне считать не нужно
+  if (plot.mode === 'xy' && !P.forms.some((f) => f.kind === 'implicit')) return;
+  if (plot.mode === 'xa' && P.planeForm?.kind !== 'implicit') return;
   planeTimer = setTimeout(async () => {
     planeTimer = 0;
     const problem = P, mode = plot.mode;
@@ -86,30 +89,43 @@ function linesHtml(lines) {
   return `<span class="sys"><span class="brace" aria-hidden="true">{</span><span class="lines">${parts.map((p) => `<span>${p}</span>`).join('')}</span></span>`;
 }
 
-function compile() {
+/** Разобрать поля и показать запись (или ошибку) под ними — быстро, без счёта. → задача или null */
+function showParsed() {
   const eqIn = $('#eq'), consIn = $('#cons'), eqShow = $('#eq-show'), consShow = $('#cons-show');
-  let err = null, inCons = false;
+  let err = null, inCons = false, Q = null;
   try { compileAny(st.eq, ''); } catch (e) { err = e; }
-  if (!err) { try { P = compileAny(st.eq, st.cons); } catch (e) { err = e; inCons = true; } }
+  if (!err) { try { Q = compileAny(st.eq, st.cons); } catch (e) { err = e; inCons = true; } }
   eqIn.toggleAttribute('aria-invalid', !!err && !inCons);
   consIn.toggleAttribute('aria-invalid', !!err && inCons);
   eqShow.className = 'mathshow'; consShow.className = 'mathshow';
   if (err) {
-    P = null; segments = null; now = null;
     const where = inCons ? consShow : eqShow;
     where.className = 'mathshow err';
     where.textContent = err.message;
     where.hidden = false;
     if (!inCons) consShow.hidden = true;
+    return null;
+  }
+  const s = !!Q.system;
+  eqShow.innerHTML = linesHtml(Q.lines);
+  consShow.innerHTML = Q.fieldCons.length ? constraintHtml(Q.fieldCons) : '';
+  consShow.hidden = !Q.fieldCons.length;
+  if (!Q.usesA) eqShow.innerHTML += `<small>${s ? 'В системе' : 'В уравнении'} нет параметра a — число ${s ? 'решений' : 'корней'} от a не зависит</small>`;
+  if (Q.periodic && !Q.cons.length) eqShow.innerHTML += '<small>Тригонометрия на всей прямой обычно даёт бесконечно много корней — задайте отрезок в ограничениях</small>';
+  return Q;
+}
+
+let computed = null; // какие поля посчитаны последними — чтобы не пересчитывать то же самое
+function compile() {
+  computed = st.eq + '\u0000' + st.cons;
+  document.body.classList.remove('typing');
+  P = showParsed();
+  if (!P) {
+    segments = null; now = null;
     plot.setProblem(null); plot.draw();
     renderAll();
     return;
   }
-  eqShow.innerHTML = linesHtml(P.lines);
-  consShow.innerHTML = P.fieldCons.length ? constraintHtml(P.fieldCons) : '';
-  consShow.hidden = !P.fieldCons.length;
-  if (!P.usesA) eqShow.innerHTML += `<small>${sys() ? 'В системе' : 'В уравнении'} нет параметра a — число ${sys() ? 'решений' : 'корней'} от a не зависит</small>`;
-  if (P.periodic && !P.cons.length) eqShow.innerHTML += '<small>Тригонометрия на всей прямой обычно даёт бесконечно много корней — задайте отрезок в ограничениях</small>';
   plot.setProblem(P);
   plot.mode = sys() ? 'xy' : st.mode === 'xy' ? 'y' : st.mode;
   renderNouns();
@@ -327,16 +343,26 @@ function renderMode() {
 
 const toast = (msg) => { const el = $('#toast'); el.textContent = msg; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 2600); };
 
-let typing = 0;
+// пока пишут — только запись под полем; считаем и рисуем, когда перестали печатать (или ушли из поля)
+let typing = 0, previewing = 0;
+function commit() {
+  clearTimeout(typing); typing = 0;
+  if (st.eq + '\u0000' + st.cons === computed) { document.body.classList.remove('typing'); return; }
+  compile(); save();
+}
 for (const id of ['eq', 'cons']) {
   $(`#${id}`).addEventListener('input', (e) => {
     st[id] = e.target.value;
     if (id === 'eq') fitEq();
     st.task = '';
     $('#task').hidden = true;
+    document.body.classList.add('typing');
+    clearTimeout(previewing);
+    previewing = setTimeout(showParsed, 120);
     clearTimeout(typing);
-    typing = setTimeout(() => { compile(); save(); }, 250);
+    typing = setTimeout(commit, 1000);
   });
+  $(`#${id}`).addEventListener('blur', () => { if (typing) commit(); });
 }
 
 /** Поле уравнения растёт по числу строк */

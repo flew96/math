@@ -22,7 +22,7 @@ self.onmessage = (e) => {
       const dots = planeDots(P, e.data.box);
       self.postMessage({ id, kind, result: { dots, box: e.data.box } }, [dots.buffer]);
     } else if (kind === 'curves') {
-      const dots = curveDots(P, e.data.a, e.data.box);
+      const dots = curveDots(P, e.data.a, e.data.box, true);
       self.postMessage({ id, kind, result: { dots, box: e.data.box, a: e.data.a } }, dots.map((d) => d.buffer));
     }
   } catch (err) {

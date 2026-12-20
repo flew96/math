@@ -223,36 +223,59 @@ export class Plot {
     ctx.fillText(this.mode === 'xa' ? 'a' : 'y', ox + 8, 6);
   }
 
-  /** График y = f(x) по пикселям; разрыв — где функции нет или где она уходит в бесконечность */
-  curve(f, color, width = 2.2) {
-    const { ctx, W, H } = this;
+  /**
+   * График y = f(x) по пикселям (vertical — x = f(y), по строкам); разрыв — где функции нет
+   * или где она уходит в бесконечность
+   */
+  curve(f, color, width = 2.2, vertical = false) {
+    const { ctx } = this;
+    const N = vertical ? this.H : this.W, M = vertical ? this.W : this.H;
+    const w = vertical ? (p) => this.wy(p) : (p) => this.wx(p);        // экран вдоль → мир
+    const s = vertical ? (v) => this.sx(v) : (v) => this.sy(v);        // значение → экран поперёк
+    const sa = vertical ? (v) => this.sy(v) : (v) => this.sx(v);       // мир вдоль → экран
+    const to = (fn, p, q) => (vertical ? ctx[fn](q, p) : ctx[fn](p, q));
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.beginPath();
-    let prev = null; // [px, py, x]
-    const clampY = (py) => Math.max(-H, Math.min(2 * H, py));
+    let prev = null; // [p, q, x]
+    const clamp = (q) => Math.max(-M, Math.min(2 * M, q));
     const edge = (xIn, xOut) => { // край области между точками: ищем делением
       for (let k = 0; k < 30; k++) { const m = (xIn + xOut) / 2; if (Number.isFinite(f(m))) xIn = m; else xOut = m; }
       return xIn;
     };
-    for (let px = -1; px <= W + 1; px += 1) {
-      const x = this.wx(px), y = f(x);
+    for (let p = -1; p <= N + 1; p += 1) {
+      const x = w(p), y = f(x);
       if (!Number.isFinite(y)) {
-        if (prev) { const xe = edge(prev[2], x), ye = f(xe); if (Number.isFinite(ye)) ctx.lineTo(this.sx(xe), clampY(this.sy(ye))); }
+        if (prev) { const xe = edge(prev[2], x), ye = f(xe); if (Number.isFinite(ye)) to('lineTo', sa(xe), clamp(s(ye))); }
         prev = null; continue;
       }
-      const py = this.sy(y);
+      const q = s(y);
       if (!prev) {
-        const xl = this.wx(px - 1);
-        if (px > -1 && !Number.isFinite(f(xl))) { const xe = edge(x, xl), ye = f(xe); ctx.moveTo(this.sx(xe), clampY(this.sy(ye))); ctx.lineTo(px, clampY(py)); }
-        else ctx.moveTo(px, clampY(py));
-      } else if (Math.abs(py - prev[1]) > H) {
+        const xl = w(p - 1);
+        if (p > -1 && !Number.isFinite(f(xl))) { const xe = edge(x, xl), ye = f(xe); to('moveTo', sa(xe), clamp(s(ye))); to('lineTo', p, clamp(q)); }
+        else to('moveTo', p, clamp(q));
+      } else if (Math.abs(q - prev[1]) > M) {
         // скачок больше высоты окна: если середина не между — это разрыв (полюс), линию не тянем
-        const ym = this.sy(f((x + prev[2]) / 2));
-        if (!(ym >= Math.min(py, prev[1]) && ym <= Math.max(py, prev[1]))) ctx.moveTo(px, clampY(py)); else ctx.lineTo(px, clampY(py));
-      } else ctx.lineTo(px, clampY(py));
-      prev = [px, py, x];
+        const qm = s(f((x + prev[2]) / 2));
+        if (!(qm >= Math.min(q, prev[1]) && qm <= Math.max(q, prev[1]))) to('moveTo', p, clamp(q)); else to('lineTo', p, clamp(q));
+      } else to('lineTo', p, clamp(q));
+      prev = [p, q, x];
     }
     ctx.stroke();
+  }
+
+  /** Линия уравнения с x и y: ветви-графики, а если так не выражается — точки, посчитанные в фоне */
+  form(fm, a, color, dots) {
+    if (fm.kind === 'implicit') {
+      if (!dots) return;
+      const { ctx, W, H } = this;
+      ctx.fillStyle = color;
+      for (let i = 0; i < dots.length; i += 2) {
+        const px = this.sx(dots[i]), py = this.sy(dots[i + 1]);
+        if (px >= -2 && px <= W + 2 && py >= -2 && py <= H + 2) ctx.fillRect(px - 1.1, py - 1.1, 2.2, 2.2);
+      }
+      return;
+    }
+    for (const fn of fm.fns) this.curve((t) => fn(t, a), color, 2.2, fm.kind === 'x');
   }
 
   /** Затенить то, что не проходит по ограничениям на x */
@@ -320,17 +343,11 @@ export class Plot {
   }
 
   paintXY() {
-    const { ctx, P, W, H, col } = this;
+    const { P, col } = this;
     this.shadeOutside((x, y) => P.ok(x, this.a, 0, y));
-    if (this.curves) {
-      this.curves.dots.forEach((d, k) => {
-        ctx.fillStyle = col[k ? '--c3' : '--c0'];
-        for (let i = 0; i < d.length; i += 2) {
-          const px = this.sx(d[i]), py = this.sy(d[i + 1]);
-          if (px >= -2 && px <= W + 2 && py >= -2 && py <= H + 2) ctx.fillRect(px - 1.3, py - 1.3, 2.6, 2.6);
-        }
-      });
-    }
+    // линии-графики рисуются сразу при новом a; точки из фона (линия, которую графиком не выразить) могут
+    // на миг отстать — это только для редких уравнений
+    P.forms.forEach((fm, k) => this.form(fm, this.a, col[k ? '--c3' : '--c0'], this.curves?.dots[k]));
     const pts = this.now?.pts || [];
     if (pts.length > 40) return;
     pts.forEach(([x, y], i) => {
@@ -355,8 +372,9 @@ export class Plot {
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
 
-    // само множество
-    if (this.dots) {
+    // само множество: линии a = f(x) или x = f(a), а если так не выразить — точки из фона
+    if (P.planeForm && P.planeForm.kind !== 'implicit') this.form(P.planeForm, 0, col['--ink']);
+    else if (this.dots) {
       const d = this.dots.dots;
       ctx.fillStyle = col['--ink'];
       for (let i = 0; i < d.length; i += 2) {

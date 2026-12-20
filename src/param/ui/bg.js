@@ -7,7 +7,7 @@ import { planeDots } from '../plane.js';
 function direct(msg) {
   const P = compileAny(msg.eq, msg.cons);
   if (msg.kind === 'sweep') return sweep(P);
-  if (msg.kind === 'curves') return { dots: curveDots(P, msg.a, msg.box), box: msg.box, a: msg.a };
+  if (msg.kind === 'curves') return { dots: curveDots(P, msg.a, msg.box, true), box: msg.box, a: msg.a };
   return { dots: planeDots(P, msg.box), box: msg.box };
 }
 

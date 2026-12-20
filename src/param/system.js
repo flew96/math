@@ -148,7 +148,30 @@ export function compileAny(eqSrc, consSrc = '') {
   else P = compileSystem(eqs, cons);
   P.lines = lines;
   P.fieldCons = fieldCons;
+  // плоскость (x; a) одного уравнения — те же линии, где роль y играет a
+  if (!P.system) P.planeForm = curveForm({ left: subst(eqs[0].left, 'a', { k: 'var', v: 'y' }), right: subst(eqs[0].right, 'a', { k: 'var', v: 'y' }) });
   return P;
+}
+
+/**
+ * Как рисовать линию уравнения с x и y: { kind: 'y', fns } — графики y = f(x, a);
+ * { kind: 'x', fns } — x = f(y, a); { kind: 'implicit' } — ни так, ни так: рисуем по точкам (planeDots).
+ * Так линия рисуется сплошной и сразу при новом a, без счёта в фоне.
+ */
+export function curveForm(eq) {
+  const F = { k: '-', a: eq.left, b: eq.right };
+  const make = (br) => br.map((b) => {
+    const phi = compileExpr(b.phi), conds = b.cond.map((c) => compileExpr({ k: '-', a: c.a, b: c.b }));
+    return (t, a) => {
+      for (const c of conds) if (!(c(t, a, 0) >= -1e-12)) return NaN;
+      return phi(t, a, 0);
+    };
+  });
+  let br = branchesOf(F);
+  if (br) return { kind: 'y', fns: make(br) };
+  br = branchesOf(swapXY(F));
+  if (br) return { kind: 'x', fns: make(br) };
+  return { kind: 'implicit', fns: [] };
 }
 
 export function compileSystem(eqs, cons) {
@@ -179,7 +202,7 @@ export function compileSystem(eqs, cons) {
   const all = compileAst({ left: num(0), right: num(0) }, cons, { allowY: true });
   const usesA = eqs.some((e) => uses(e.left, 'a') || uses(e.right, 'a')) || cons.some((c) => uses(c.a, 'a') || uses(c.b, 'a'));
   return {
-    system: true, eqs, cons, swap, branches, curves,
+    system: true, eqs, cons, swap, branches, curves, forms: eqs.map(curveForm),
     ok: all.ok,
     usesA, usesX: true,
     periodic: branches.some((b) => b.P.periodic),
@@ -252,8 +275,11 @@ function asPlane(C, a) {
   };
 }
 
-/** Точки линий системы в окне { x0, x1, y0, y1, cols, rows } при данном a → [Float32Array (x, y, x, y…) по уравнениям] */
-export function curveDots(S, a, box) {
+/**
+ * Точки линий системы в окне { x0, x1, y0, y1, cols, rows } при данном a → [Float32Array (x, y, x, y…) по уравнениям].
+ * only — только линии, которые не нарисовать графиком функции (для фона); иначе — все (для «вписать»).
+ */
+export function curveDots(S, a, box, only = false) {
   const b = { x0: box.x0, x1: box.x1, a0: box.y0, a1: box.y1, cols: box.cols, rows: box.rows };
-  return S.curves.map((C) => planeDots(asPlane(C, a), b));
+  return S.curves.map((C, i) => (only && S.forms[i].kind !== 'implicit' ? new Float32Array(0) : planeDots(asPlane(C, a), b)));
 }

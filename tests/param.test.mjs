@@ -196,3 +196,14 @@ test('система: понятные ошибки', () => {
   assert.equal(countText(2, false, true), '2 решения');
   assert.equal(countText(0, false, true), 'решений нет');
 });
+
+test('линии рисуются графиками функций, где уравнение так выражается', () => {
+  const kinds = (e) => { const P = compileAny(e); return (P.system ? P.forms : [P.planeForm]).map((f) => `${f.kind}${f.fns.length}`); };
+  assert.deepEqual(kinds('y = 1 - |x - a|\n|y| + x^2 - 2x = 0'), ['y1', 'y2']);  // «глаз» — y = ±(2x − x²)
+  assert.deepEqual(kinds('x = a; x^2 + y^2 = 4'), ['x1', 'y2']);                 // вертикальная прямая — x = a
+  assert.deepEqual(kinds('|x^2 - 4x| = a'), ['y1']);                              // плоскость (x; a): a = |x² − 4x|
+  assert.deepEqual(kinds('(4^x - 3*2^x + 3a - a^2)*sqrt(2 - x) = 0'), ['implicit0']); // — по точкам
+  const eye = compileAny('y = 1 - |x - a|\n|y| + x^2 - 2x = 0').forms[1].fns;
+  assert.deepEqual(eye.map((f) => f(1, 0)), [1, -1]);
+  assert.ok(Number.isNaN(eye[0](3, 0)));  // вне «глаза» линии нет
+});
