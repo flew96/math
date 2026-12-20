@@ -1,5 +1,5 @@
 {
-  "name": "facets",
+  "name": "math",
   "private": true,
   "type": "module",
   "description": "Грани — конструктор по стереометрии с точными вычислениями",
