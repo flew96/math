@@ -32,7 +32,9 @@ body.home {
 }
 .art .edge { stroke: var(--ink); stroke-width: 1.6; }
 .art .hid { stroke: var(--ink); stroke-width: 1.1; stroke-dasharray: 5 4; opacity: .5; }
-.art .sec { fill: var(--c0); fill-opacity: .2; stroke: var(--c0); stroke-width: 2; }
+.art .sec { fill: var(--c0); fill-opacity: .2; stroke: none; }
+.art .sec-vis { stroke: var(--c0); stroke-width: 2; }
+.art .sec-hid { stroke: var(--c0); stroke-width: 1.4; stroke-dasharray: 5 4; opacity: .7; }
 .art .pt { fill: var(--c0); stroke: var(--paper); stroke-width: 1.5; }
 .art .axis { stroke: var(--ink-2); stroke-width: 1.2; }
 .art .curve { stroke: var(--ink); stroke-width: 2; }
