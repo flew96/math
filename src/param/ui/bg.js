@@ -1,12 +1,14 @@
-// Счёт в фоне (worker.js): две «полосы» — разбор по a и точки плоскости (x; a), чтобы долгий разбор
-// не задерживал перерисовку плоскости при сдвиге. Если модульный Worker недоступен — считаем на странице.
-import { compileProblem } from '../expr.js';
+// Счёт в фоне (worker.js): две «полосы» — разбор по a и точки плоскости (x; a) или линии системы, чтобы
+// долгий разбор не задерживал перерисовку чертежа при сдвиге. Если модульный Worker недоступен — считаем на странице.
+import { compileAny, curveDots } from '../system.js';
 import { sweep } from '../sweep.js';
 import { planeDots } from '../plane.js';
 
 function direct(msg) {
-  const P = compileProblem(msg.eq, msg.cons);
-  return msg.kind === 'sweep' ? sweep(P) : { dots: planeDots(P, msg.box), box: msg.box };
+  const P = compileAny(msg.eq, msg.cons);
+  if (msg.kind === 'sweep') return sweep(P);
+  if (msg.kind === 'curves') return { dots: curveDots(P, msg.a, msg.box, true), box: msg.box, a: msg.a };
+  return { dots: planeDots(P, msg.box), box: msg.box };
 }
 
 /**

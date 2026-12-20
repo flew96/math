@@ -6,6 +6,7 @@ import { compileProblem, parseEquation, parseConstraints, toHtml, ExprError } fr
 import { solveAt } from '../src/param/roots.js';
 import { sweep, byCount, answer, countText } from '../src/param/sweep.js';
 import { nice, snap } from '../src/param/nice.js';
+import { compileAny, solveAny } from '../src/param/system.js';
 
 const value = (src, x, a = 0) => { const P = compileProblem(`${src} = 0`); return P.L(x, a, 0); };
 
@@ -33,7 +34,8 @@ test('русские буквы и десятичная запятая', () => {
 });
 
 test('ошибки записи объясняются по-русски', () => {
-  assert.throws(() => parseEquation('x + y = 1'), (e) => e instanceof ExprError && /буква/.test(e.message));
+  assert.throws(() => parseEquation('x + z = 1'), (e) => e instanceof ExprError && /буква/.test(e.message));
+  assert.throws(() => compileProblem('x + y = 1'), /второе уравнение/);
   assert.throws(() => parseEquation('|x - 1 = 2'), /модуля/);
   assert.throws(() => parseEquation('(x + 1 = 2'), /скобки/);
   assert.throws(() => parseEquation('log(x) = 1'), /основание/);
@@ -142,4 +144,66 @@ test('ответ ЕГЭ одной строкой', () => {
 test('уравнение без параметра', () => {
   const r = sweep(compileProblem('x^2 = 4'));
   assert.deepEqual(r.segments.map((s) => s.count), [2]);
+});
+
+// ─────────────────────────── системы с x и y ───────────────────────────
+// Ответы получены графически: прямые, «уголки» и окружности на плоскости (x; y).
+
+test('система: решения при одном a — точки (x; y)', () => {
+  const P = compileAny('y = 1 - |x - a|\n|y| + x^2 - 2x = 0');
+  assert.ok(P.system);
+  const s = solveAny(P, 1);
+  assert.equal(s.count, 3);
+  const want = [[0, 0], [1, 1], [2, 0]];
+  s.pts.forEach(([x, y], i) => { assert.ok(Math.abs(x - want[i][0]) < 1e-9 && Math.abs(y - want[i][1]) < 1e-9); });
+  // x выражается проще, чем y: x = a — вертикальная прямая
+  const Q = compileAny('x = a; x^2 + y^2 = 4');
+  assert.equal(Q.solvedFor.v, 'x');
+  assert.deepEqual(solveAny(Q, 1).pts.map(([x, y]) => [x, +y.toFixed(9)]), [[1, -1.732050808], [1, 1.732050808]]);
+});
+
+const SYSTEMS = [
+  // «крыша» и «глаз» |y| = 2x − x²
+  ['y = 1 - |x - a|, |y| + x^2 - 2x = 0', '', 3, 'a ∈ {3/4} ∪ {1} ∪ {5/4}'],
+  // окружность и «уголок»: касание, вершина на окружности, четыре точки
+  ['x^2 + y^2 = 1\ny = |x| + a', '', 2, 'a ∈ {−√2} ∪ (−1; 1)'],
+  ['x^2 + y^2 = 1\ny = |x| + a', '', 3, 'a ∈ {−1}'],
+  // окружность и квадрат |x| + |y| = 1
+  ['x^2 + y^2 = a^2\n|x| + |y| = 1', '', 4, 'a ∈ {−1} ∪ {−√2/2} ∪ {√2/2} ∪ {1}'],
+  ['x^2 + y^2 = a^2\n|x| + |y| = 1', '', 8, 'a ∈ (−1; −√2/2) ∪ (√2/2; 1)'],
+  // две параллельные прямые x + y = ±√14 и окружность радиуса √(2(1 + a))
+  ['x^2 + y^2 = 2(1 + a)\n(x + y)^2 = 14', '', 2, 'a ∈ {5/2}'],
+  // неравенство — строкой системы или в поле условий
+  ['y = x + a\nx^2 + y^2 = 4\ny >= 0', '', 1, 'a ∈ [−2; 2) ∪ {2√2}'],
+  ['y = x + a\nx^2 + y^2 = 4', 'y >= 0', 2, 'a ∈ [2; 2√2)'],
+  // совокупность y = x или y = x²: при малых a три корня в одной клетке сетки
+  ['(y - x)(y - x^2) = 0\ny = a', '', 3, 'a ∈ (0; 1) ∪ (1; +∞)'],
+  ['(y - x)(y - x^2) = 0\ny = a', '', 1, 'a ∈ (−∞; 0]'],
+];
+
+for (const [eq, cons, n, want] of SYSTEMS) {
+  test(`система: ${eq.replace(/\n/g, '; ')}${cons ? `, ${cons}` : ''} — ровно ${n}`, () => {
+    const r = sweep(compileAny(eq, cons));
+    assert.equal(answer(r.segments, (c) => c === n).text, want);
+  });
+}
+
+test('система: понятные ошибки', () => {
+  assert.throws(() => compileAny('x + y = 1\nx - y = a\nx = 2'), /двух уравнений/);
+  assert.throws(() => compileAny('x = a\nx^2 = 1'), /две неизвестные/);
+  assert.throws(() => compileAny('sin(x + y) = a\nx^3 + y^3 = 1'), /выразить/);
+  assert.throws(() => compileAny('x + y = a'), /второе уравнение/);
+  assert.equal(countText(2, false, true), '2 решения');
+  assert.equal(countText(0, false, true), 'решений нет');
+});
+
+test('линии рисуются графиками функций, где уравнение так выражается', () => {
+  const kinds = (e) => { const P = compileAny(e); return (P.system ? P.forms : [P.planeForm]).map((f) => `${f.kind}${f.fns.length}`); };
+  assert.deepEqual(kinds('y = 1 - |x - a|\n|y| + x^2 - 2x = 0'), ['y1', 'y2']);  // «глаз» — y = ±(2x − x²)
+  assert.deepEqual(kinds('x = a; x^2 + y^2 = 4'), ['x1', 'y2']);                 // вертикальная прямая — x = a
+  assert.deepEqual(kinds('|x^2 - 4x| = a'), ['y1']);                              // плоскость (x; a): a = |x² − 4x|
+  assert.deepEqual(kinds('(4^x - 3*2^x + 3a - a^2)*sqrt(2 - x) = 0'), ['implicit0']); // — по точкам
+  const eye = compileAny('y = 1 - |x - a|\n|y| + x^2 - 2x = 0').forms[1].fns;
+  assert.deepEqual(eye.map((f) => f(1, 0)), [1, -1]);
+  assert.ok(Number.isNaN(eye[0](3, 0)));  // вне «глаза» линии нет
 });
