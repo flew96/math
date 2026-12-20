@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Параметры — число корней в зависимости от a · Тетрадь</title>
+  <meta name="description" content="Задачи с параметром (№18 ЕГЭ): впишите уравнение с x и a — программа покажет, при каких a сколько корней, и нарисует графики.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='rgb(27,28,31)' stroke-width='1.8' stroke-linecap='round'><style>@media (prefers-color-scheme: dark){*{stroke:rgb(236,236,238)}}</style><path d='M3 21V3M3 21h18' stroke-width='1.4'/><path d='M6 4c2 14 9 14 11 0'/><path d='M3 11h18' stroke='rgb(42,73,194)'/></svg>">
+  <link rel="preload" href="../src/ui/fonts/golos-text-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../src/ui/style.css">
+  <link rel="stylesheet" href="../src/param/ui/param.css">
+</head>
+<body class="param-page">
+  <aside class="side left">
+    <header class="brand">
+      <a class="logo" href="../" title="Все разделы" aria-label="Тетрадь — все разделы"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="19" rx="2"/><path d="M4.5 4.5a2 2 0 0 1 2-2h2v19h-2a2 2 0 0 1-2-2z" fill="currentColor"/><path d="M11.5 8.5c.9 5 4.1 5 5 0"/><path d="M11.5 16.5h5"/></svg></a>
+      <div>
+        <h1><a href="../">Тетрадь</a></h1>
+        <p>к ЕГЭ по профильной математике</p>
+      </div>
+      <button id="feedback" class="ghost small" title="Сообщить о баге или предложить улучшение">Баг / идея</button>
+    </header>
+    <nav class="tabs" aria-label="Разделы">
+      <a href="../stereo/">Стереометрия <span>№14</span></a>
+      <a href="../params/" aria-current="page">Параметры <span>№18</span></a>
+    </nav>
+
+    <section class="eqsec">
+      <h2>Уравнение</h2>
+      <label class="field eqfield">
+        <span class="sr-only">Уравнение с неизвестным x и параметром a</span>
+        <input id="eq" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="|x^2 - 4x| = a">
+      </label>
+      <div id="eq-show" class="mathshow" aria-live="polite"></div>
+      <label class="field">
+        <span>Где ищем корни <small>— если не на всей прямой</small></span>
+        <input id="cons" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="например 0 <= x <= 3">
+      </label>
+      <div id="cons-show" class="mathshow" hidden></div>
+      <details class="help">
+        <summary><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>Как записывать</summary>
+        <p>Неизвестное — <code>x</code>, параметр — <code>a</code>. Знак умножения можно не писать: <code>2ax</code>, <code>(x-1)(x+a)</code>.</p>
+        <p>Степень — <code>x^2</code> или <code>x²</code>, модуль — <code>|x - a|</code>, корень — <code>sqrt(x+1)</code> или <code>√x</code>.</p>
+        <p>Логарифмы — <code>log_2(x)</code>, <code>log_(a)(x)</code>, <code>ln x</code>, <code>lg x</code>; ещё <code>sin</code>, <code>cos</code>, <code>tg</code>, <code>ctg</code>, <code>arcsin</code>, <code>e^x</code>, <code>π</code>.</p>
+        <p>Где ищем корни: <code>x >= 0</code>, <code>0 <= x <= 2π</code>, <code>x != 1</code> — через запятую несколько.</p>
+      </details>
+      <select id="examples" aria-label="Примеры задач"></select>
+      <p id="task" class="task" hidden></p>
+    </section>
+
+    <section class="asec">
+      <h2>Параметр <i class="m">a</i></h2>
+      <div class="arow">
+        <label class="field"><span class="sr-only">Значение a — число или выражение, например 2√2</span><input id="a-val" spellcheck="false" autocomplete="off" title="Можно вписать точно: 1/4, 2√2, -π/3"></label>
+        <button id="play" title="Прокрутить a от левого конца к правому" aria-label="Прокрутить a" aria-pressed="false">
+          <svg class="i play" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>
+          <svg class="i pause" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg>
+        </button>
+      </div>
+      <input id="a-range" type="range" aria-label="Значение a">
+      <div class="arange fine">
+        <label>от <input id="a-min" spellcheck="false" aria-label="Левый конец ползунка"></label>
+        <label>до <input id="a-max" spellcheck="false" aria-label="Правый конец ползунка"></label>
+      </div>
+    </section>
+  </aside>
+
+  <main class="stage">
+    <div class="sheet">
+      <div class="modes" role="tablist" aria-label="Вид чертежа">
+        <button role="tab" id="mode-y" aria-selected="true">Графики частей</button>
+        <button role="tab" id="mode-xa" aria-selected="false" aria-label="Плоскость (x; a)">Плоскость (<i>x</i>; <i>a</i>)</button>
+      </div>
+      <div id="badge" class="nowbadge" hidden></div>
+      <canvas id="plot" tabindex="0" aria-label="Чертёж: графики частей уравнения или множество решений на плоскости (x; a). Стрелки сдвигают, плюс и минус меняют масштаб, ноль — вписать"></canvas>
+      <p class="gesture"><span class="by-mouse">Тяните — сдвиг, колесо — масштаб, двойной щелчок — вписать</span><span class="by-touch">Ведите пальцем — сдвиг, двумя пальцами — масштаб</span></p>
+      <div id="toast" class="toast" role="status" hidden></div>
+    </div>
+    <div class="viewbar">
+      <div id="legend" class="legendline"></div>
+      <div class="acts">
+        <button id="fit" title="Показать главное: корни и особые значения (или двойной щелчок по чертежу)">Вписать</button>
+        <button id="copy-link" title="Скопировать ссылку на это уравнение">Ссылка</button>
+        <button id="export-png" title="Сохранить чертёж картинкой">PNG</button>
+      </div>
+    </div>
+  </main>
+
+  <aside class="side right">
+    <section class="pane">
+      <h2 id="now-title">При <i>a</i> = …</h2>
+      <div id="now"></div>
+    </section>
+    <section class="pane">
+      <header class="row"><h2>Число корней в зависимости от <i>a</i></h2><span id="progress" class="fine"></span></header>
+      <div id="strip" class="strip"></div>
+      <ol id="breakdown" class="breakdown"></ol>
+    </section>
+    <section class="pane question">
+      <h2>Ответ на вопрос задачи</h2>
+      <p class="qrow">Все <i>a</i>, при которых уравнение имеет
+        <select id="q-op" aria-label="Сколько корней">
+          <option value="eq">ровно</option>
+          <option value="ge">не менее</option>
+          <option value="le">не более</option>
+          <option value="none">не имеет корней</option>
+          <option value="inf">бесконечно много корней</option>
+        </select>
+        <input id="q-n" type="number" min="0" step="1" aria-label="Число корней">
+        <span id="q-word">корня</span>
+      </p>
+      <div class="answerline"><p id="q-answer" class="answer" aria-live="polite"></p><button id="q-copy" class="ib" title="Скопировать ответ" aria-label="Скопировать ответ"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h11"/></svg></button></div>
+    </section>
+    <p class="fine method">Считается численно: корни ищутся на сетке от −10⁹ до 10⁹ с уточнением, значения <i>a</i> перебираются от −1000 до 1000. Особые значения <i>a</i> программа узнаёт как точные числа (1/4, 2√2, π/2) по их десятичной записи — в решении их нужно получить и обосновать самому.</p>
+  </aside>
+
+  <script type="module" src="../src/param/ui/app.js"></script>
+</body>
+</html>

@@ -100,6 +100,25 @@ kbd {
 .brand h1 { grid-area: 1 / 2; font: 600 18px/24px var(--ui); }
 .brand p { grid-area: 2 / 2 / 3 / 4; color: var(--muted); font-size: 12px; line-height: 16px; }
 #feedback { grid-area: 1 / 3; margin-right: -8px; }
+.brand a { color: inherit; text-decoration: none; }
+.brand .logo { display: block; width: 24px; height: 24px; border-radius: 4px; }
+.brand .logo svg { display: block; }
+.brand h1 a:hover, .brand .logo:hover { color: var(--accent); }
+
+/* ── разделы сайта: переключатель под названием ── */
+.tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; margin-top: -8px;
+  background: var(--raised); border-radius: 10px;
+}
+.tabs a {
+  display: flex; align-items: baseline; justify-content: center; gap: 6px; padding: 5px 8px; border-radius: 8px;
+  font-size: 13px; line-height: 20px; color: var(--ink-2); text-decoration: none;
+  transition: background-color 140ms var(--ease), color 140ms var(--ease);
+}
+.tabs a span { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tabs a:hover { color: var(--ink); }
+.tabs a[aria-current=page] { background: var(--card); color: var(--ink); font-weight: 500; box-shadow: 0 1px 2px rgb(0 0 0 / .06), inset 0 0 0 1px var(--line); }
+.tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* ── кнопки ── */
 button {

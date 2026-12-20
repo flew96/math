@@ -1,0 +1,128 @@
+/* Параметры: та же тетрадь, что у «Граней» (style.css), плюс чертёж на холсте и разбор по a */
+
+.param-page .sheet { background-image: none; }
+#plot { flex: 1; width: 100%; min-height: 0; display: block; touch-action: none; cursor: grab; user-select: none; }
+#plot:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+i, .m { font-family: var(--math); font-style: italic; }
+
+/* вид чертежа — переключатель поверх листа */
+.modes {
+  position: absolute; top: 12px; left: 12px; z-index: 2; display: flex; gap: 2px; padding: 2px;
+  background: var(--raised); border-radius: 10px; box-shadow: var(--shadow);
+}
+.modes button { min-height: 28px; padding: 0 10px; border: none; background: transparent; color: var(--ink-2); border-radius: 8px; font-size: 13px; }
+.modes button:hover { color: var(--ink); background: transparent; }
+.modes button[aria-selected=true] { background: var(--card); color: var(--ink); font-weight: 500; box-shadow: inset 0 0 0 1px var(--line); }
+.param-page .stage { container-type: inline-size; }
+.nowbadge {
+  position: absolute; bottom: 12px; right: 24px; z-index: 2; padding: 4px 12px; border-radius: 8px;
+  background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 13px; line-height: 20px;
+  font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.nowbadge[hidden] { display: none; }
+.param-page .gesture { display: none; }
+
+/* уравнение и его запись «как в тетради» */
+.eqfield { margin-bottom: 8px; }
+#eq { font: 17px var(--math); height: 40px; }
+input[aria-invalid=true] { border-color: var(--err) !important; }
+.mathshow { font: 18px/26px var(--math); color: var(--ink); margin: 0 0 16px 2px; overflow-wrap: anywhere; min-height: 26px; }
+.mathshow:empty { display: none; }
+.mathshow[hidden] { display: none; }
+.mathshow i { font-style: italic; }
+.mathshow sup, .mathshow sub { font-size: .7em; line-height: 0; }
+.mathshow .rad { border-top: 1px solid currentColor; padding-top: 1px; margin-left: 1px; }
+.mathshow small { display: block; margin-top: 4px; font: 12px/16px var(--ui); color: var(--warn); }
+.mathshow.err { font: 13px/18px var(--ui); color: var(--err); }
+#cons-show { font-size: 16px; margin-top: -8px; }
+.task { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--raised); font-size: 13px; line-height: 19px; color: var(--ink-2); }
+.task[hidden] { display: none; }
+.param-page .help code { font-size: 12px; }
+
+/* параметр */
+.arow { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 8px; align-items: center; }
+.arow .field { margin: 0; }
+#a-val { font: 18px var(--math); height: 40px; }
+#play { width: 40px; height: 40px; padding: 0; color: var(--ink); }
+#play .pause, #play.on .play { display: none; }
+#play.on .pause { display: block; }
+#play.on { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+#a-range { width: 100%; margin: 14px 0 4px; accent-color: var(--accent); }
+.arange { display: flex; justify-content: space-between; gap: 8px; }
+.arange label { display: flex; align-items: center; gap: 6px; }
+.arange input {
+  width: 64px; height: 26px; padding: 0 6px; font: 13px var(--math); text-align: center;
+  background: var(--field); border: 1px solid var(--line-2); border-radius: 6px; color: var(--ink);
+}
+
+/* правая панель */
+.param-page .right { gap: 12px; }
+.pane { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px 16px; }
+.pane h2 { margin-bottom: 8px; }
+.pane header.row { margin-bottom: 8px; }
+.pane header.row h2 { margin: 0 auto 0 0; }
+.count {
+  display: inline-flex; align-items: center; font-size: 13px; line-height: 22px; font-weight: 500; white-space: nowrap;
+  color: color-mix(in srgb, var(--k) 85%, var(--ink)); background: color-mix(in srgb, var(--k) 13%, transparent);
+  border-radius: 6px; padding: 0 8px;
+}
+.roots { list-style: none; padding: 0; margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 12px; }
+.roots li { font: 16px/24px var(--math); white-space: nowrap; }
+.roots li span { color: var(--ink-2); }
+.roots b { font-weight: 400; }
+.note { font-size: 13px; line-height: 19px; color: var(--ink-2); margin-top: 8px; }
+.note i { font-size: 15px; }
+
+.strip svg { width: 100%; height: auto; display: block; cursor: pointer; overflow: visible; }
+.strip text { font: 11px var(--math); fill: var(--ink-2); text-anchor: middle; }
+.strip .cur { fill: var(--accent); }
+.ends { display: flex; justify-content: space-between; margin: -2px 8px 8px; }
+
+.breakdown { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.breakdown button {
+  width: 100%; justify-content: space-between; gap: 12px; min-height: 32px; padding: 4px 8px 4px 12px;
+  background: transparent; border-color: transparent; text-align: left; position: relative;
+}
+.breakdown button::before { content: ""; position: absolute; left: 2px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--k); opacity: .8; }
+.breakdown button:hover { background: var(--raised); }
+.breakdown button.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); }
+.breakdown .range { font: 16px/22px var(--math); color: var(--ink); }
+.breakdown .wait, .wait { color: var(--muted); font-size: 13px; padding: 4px 0; }
+.breakdown .err { color: var(--err); font-size: 13px; }
+
+.qrow { font-size: 13px; line-height: 28px; color: var(--ink-2); }
+.qrow select, .qrow input {
+  height: 28px; padding: 0 6px; font: 13px var(--ui); background: var(--field); color: var(--ink);
+  border: 1px solid var(--line-2); border-radius: 6px; vertical-align: baseline;
+}
+.qrow input { width: 52px; font: 15px var(--math); text-align: center; }
+.qrow input[hidden] { display: none; }
+.answerline { display: flex; align-items: flex-start; gap: 4px; margin-top: 10px; }
+.answer {
+  flex: 1; min-width: 0; min-height: 40px; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft);
+  font: 17px/24px var(--math); color: var(--ink); overflow-wrap: anywhere;
+}
+.answer b { font-weight: 400; }
+.answerline .ib { margin-top: 6px; }
+.method { padding: 0 4px; }
+
+/* подписи под чертежом */
+.legendline i { font-size: 14px; }
+.legendline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12px; color: var(--ink-2); }
+.legendline span + .sw { margin-left: 8px; }
+.sw { display: inline-block; width: 18px; height: 3px; border-radius: 2px; background: var(--k); }
+.sw.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+
+
+@media (max-width: 980px) {
+  /* на телефоне: название и уравнение — сверху, под ними чертёж, сразу под чертежом — ползунок a */
+  .param-page .left { display: contents; }
+  .param-page .left > * { margin-left: 16px; margin-right: 16px; }
+  .param-page .brand { order: 1; margin-top: 16px; }
+  .param-page .tabs { order: 2; margin-top: 12px; }
+  .param-page .eqsec { order: 3; margin-top: 20px; }
+  .param-page .stage { order: 4; height: 60vh; height: 60svh; }
+  .param-page .left > .asec { order: 5; margin: 0; padding: 16px; border-top: none; background: var(--panel); }
+  .param-page .right { order: 6; }
+  .modes { top: 8px; left: 8px; }
+}
