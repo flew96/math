@@ -171,9 +171,29 @@ export function zerosOf(f, base, { tolNow = () => TOUCH, magNow = () => 1, extra
     else near = Math.min(near, hm / (tol / TOUCH));
   }
 
+  // пара корней в клетке рядом с другим корнем — три корня в одной клетке: (a − x)(a − x²) = 0 при
+  // малых a. Знак на концах клетки один, но рядом смена знака — ищем минимум внутри клетки
+  let changes = 0;
+  for (let i = 0; i + 1 < n; i++) if (!Number.isNaN(v[i]) && !Number.isNaN(v[i + 1]) && v[i] * v[i + 1] < 0) changes++;
+  const flips = (i) => i >= 0 && i + 1 < n && !Number.isNaN(v[i]) && !Number.isNaN(v[i + 1]) && v[i] * v[i + 1] < 0;
+  for (let i = 0; i + 1 < n && changes <= MANY; i++) {
+    const p = v[i], q = v[i + 1];
+    if (Number.isNaN(p) || Number.isNaN(q) || p * q <= 0 || inRun[i] || inRun[i + 1]) continue;
+    if (!flips(i - 1) && !flips(i + 1)) continue;
+    const s = p > 0 ? 1 : -1, lo = xs[i], hi = xs[i + 1];
+    const [xm, hm] = golden((x) => s * f(x), lo, hi, s * p < s * q ? lo : hi, Math.min(s * p, s * q));
+    f(xm);
+    if (hm < -ROUND * tolNow() / TOUCH) {
+      const r1 = bisect(f, tolNow, lo, xm, p), r2 = bisect(f, tolNow, xm, hi, f(xm));
+      if (r1 !== null) cand.push(r1);
+      if (r2 !== null) cand.push(r2);
+    } else if (hm <= tolNow() && xm > lo && xm < hi) cand.push(xm);
+  }
+
+  const atEdge = new Set();
   for (const x of extra) {
     const y = f(x);
-    if (!Number.isNaN(y) && Math.abs(y) <= tolNow()) cand.push(x);
+    if (!Number.isNaN(y) && Math.abs(y) <= tolNow()) { cand.push(x); atEdge.add(x); }
   }
 
   cand.sort((p, q) => p - q);
@@ -182,7 +202,11 @@ export function zerosOf(f, base, { tolNow = () => TOUCH, magNow = () => 1, extra
     if (inf.some(([p, q]) => x >= p - SAME && x <= q + SAME)) continue;
     if (check && !check(x)) continue;
     const last = roots[roots.length - 1];
-    if (last !== undefined && Math.abs(x - last) <= SAME * (1 + Math.abs(x))) continue;
+    // ближе SAME — обычно тот же корень, найденный дважды; но если между ними функция отходит
+    // от нуля больше, чем у касания, — это два корня (у излома |x − a| пара сходится как ε²).
+    // У границы области (√ у края растёт круто) так не проверяем
+    if (last !== undefined && Math.abs(x - last) <= SAME * (1 + Math.abs(x))
+      && (atEdge.has(x) || atEdge.has(last) || !(Math.abs(f((x + last) / 2)) > tolNow()))) continue;
     roots.push(x);
   }
   return { roots, inf, near };

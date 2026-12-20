@@ -1,9 +1,12 @@
-// Чертёж на холсте в двух видах:
+// Чертёж на холсте в трёх видах:
 //  · «графики» — y = левая часть и y = правая часть при текущем a; корни — абсциссы точек пересечения;
 //  · «плоскость (x; a)» — все пары (x; a), при которых уравнение верно; прямая a = const пересекает
-//    это множество ровно в корнях. Это и есть графический метод решения задач с параметром.
+//    это множество ровно в корнях. Это и есть графический метод решения задач с параметром;
+//  · «плоскость (x; y)» — для системы: линии обоих уравнений при текущем a, решения — их общие точки.
 // Тянуть — сдвиг, колесо или два пальца — масштаб (с Shift — только по вертикали), двойной щелчок — «вписать».
 // На плоскости (x; a) прямую a = … можно тянуть, а щелчок ставит a в точку щелчка.
+
+import { curveDots } from '../system.js';
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const COUNT_VARS = ['--muted', '--c1', '--c3', '--c2', '--c0', '--c4', '--c5'];
@@ -38,9 +41,9 @@ export class Plot {
     this.onA = onA;
     this.onView = onView;
     this.mode = 'y';
-    this.views = { y: { cx: 0, cy: 0, kx: 40, ky: 40 }, xa: { cx: 0, cy: 0, kx: 40, ky: 40 } };
-    this.P = null; this.a = 0; this.now = null; this.segments = null; this.dots = null;
-    this.touched = { y: false, xa: false }; // окно сдвигали руками — не «вписываем» его сами
+    this.views = { y: { cx: 0, cy: 0, kx: 40, ky: 40 }, xa: { cx: 0, cy: 0, kx: 40, ky: 40 }, xy: { cx: 0, cy: 0, kx: 40, ky: 40 } };
+    this.P = null; this.a = 0; this.now = null; this.segments = null; this.dots = null; this.curves = null;
+    this.touched = { y: false, xa: false, xy: false }; // окно сдвигали руками — не «вписываем» его сами
     this.W = 0; this.H = 0;
     this.quiet = true; // пока строимся, не зовём onView: вызывающий ещё не получил объект
     this.readColors();
@@ -76,16 +79,16 @@ export class Plot {
   wx(px) { return this.v.cx + (px - this.W / 2) / this.v.kx; }
   wy(py) { return this.v.cy - (py - this.H / 2) / this.v.ky; }
 
-  /** Видимое окно плоскости (x; a) — для запроса точек */
-  box() {
-    const v = this.views.xa, W = this.W || 600, H = this.H || 400;
-    return {
-      x0: v.cx - W / 2 / v.kx, x1: v.cx + W / 2 / v.kx, a0: v.cy - H / 2 / v.ky, a1: v.cy + H / 2 / v.ky,
-      cols: Math.ceil(W / 2), rows: Math.ceil(H / 2),
-    };
+  /** Видимое окно плоскости (x; a) или (x; y) — для запроса точек */
+  box(mode = 'xa') {
+    const v = this.views[mode], W = this.W || 600, H = this.H || 400;
+    const x0 = v.cx - W / 2 / v.kx, x1 = v.cx + W / 2 / v.kx, y0 = v.cy - H / 2 / v.ky, y1 = v.cy + H / 2 / v.ky;
+    const cols = Math.ceil(W / 2), rows = Math.ceil(H / 2);
+    return mode === 'xa' ? { x0, x1, a0: y0, a1: y1, cols, rows } : { x0, x1, y0, y1, cols, rows };
   }
 
-  setProblem(P) { this.P = P; this.dots = null; this.segments = null; this.touched = { y: false, xa: false }; }
+  setProblem(P) { this.P = P; this.dots = null; this.curves = null; this.segments = null; this.touched = { y: false, xa: false, xy: false }; }
+  setCurves(c) { this.curves = c; if (this.mode === 'xy') this.draw(); }
   setA(a, now) { this.a = a; this.now = now; this.draw(); }
   setSegments(s) { this.segments = s; this.draw(); }
   setDots(d) { this.dots = d; if (this.mode === 'xa') this.draw(); }
@@ -93,10 +96,34 @@ export class Plot {
 
   // ───────────────────────────── «вписать» ─────────────────────────────
 
-  fitAll() { this.fit('y'); this.fit('xa'); }
+  fitAll() { if (this.P?.system) this.fit('xy'); else { this.fit('y'); this.fit('xa'); } }
+
+  /** Система: решения и замкнутые линии (окружность, «глаз») целиком; бесконечные — у начала координат */
+  fitXY() {
+    const v = this.views.xy, W = this.W, H = this.H;
+    const xs = [0], ys = [0], all = [[], []];
+    for (const [x, y] of this.now?.pts || []) if (Math.abs(x) < 1e4 && Math.abs(y) < 1e4) { xs.push(x); ys.push(y); }
+    const R = 12;
+    for (const d of curveDots(this.P, this.a, { x0: -R, x1: R, y0: -R, y1: R, cols: 48, rows: 48 })) {
+      let open = false;
+      for (let i = 0; i < d.length; i += 2) if (Math.max(Math.abs(d[i]), Math.abs(d[i + 1])) > R - 1) open = true;
+      for (let i = 0; i < d.length; i += 2) {
+        if (!open) { xs.push(d[i]); ys.push(d[i + 1]); }
+        else if (Math.max(Math.abs(d[i]), Math.abs(d[i + 1])) <= 4) { all[0].push(d[i]); all[1].push(d[i + 1]); }
+      }
+    }
+    if (xs.length < 3) { xs.push(...all[0], -4, 4); ys.push(...all[1], -4, 4); }
+    let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const m = Math.max(1, 0.15 * Math.max(x1 - x0, y1 - y0));
+    x0 -= m; x1 += m; y0 -= m; y1 += m;
+    v.kx = v.ky = Math.min(W / (x1 - x0), H / (y1 - y0));
+    v.cx = (x0 + x1) / 2; v.cy = (y0 + y1) / 2;
+  }
 
   fit(mode = this.mode) {
     if (!this.P || !this.W) return;
+    if (mode === 'xy') { if (this.P.system) this.fitXY(); return; }
+    if (this.P.system) return;
     const v = this.views[mode], W = this.W, H = this.H;
     const roots = (this.now?.roots || []).filter((r) => Math.abs(r) < 1e4);
     let x0 = Math.min(-1, ...roots), x1 = Math.max(1, ...roots);
@@ -149,7 +176,9 @@ export class Plot {
     ctx.fillRect(0, 0, W, H);
     this.grid();
     if (!this.P) return;
-    if (this.mode === 'y') this.paintY(); else this.paintXA();
+    if (this.mode === 'xy') this.paintXY();
+    else if (this.P.system) return;
+    else if (this.mode === 'y') this.paintY(); else this.paintXA();
   }
 
   grid() {
@@ -191,7 +220,7 @@ export class Plot {
     ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
     ctx.fillText('x', W - 8, oy - 4);
     ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    ctx.fillText(this.mode === 'y' ? 'y' : 'a', ox + 8, 6);
+    ctx.fillText(this.mode === 'xa' ? 'a' : 'y', ox + 8, 6);
   }
 
   /** График y = f(x) по пикселям; разрыв — где функции нет или где она уходит в бесконечность */
@@ -288,6 +317,27 @@ export class Plot {
     ctx.lineWidth = 4; ctx.strokeStyle = col['--paper']; ctx.lineJoin = 'round';
     ctx.strokeText(text, px, py);
     ctx.fillStyle = color; ctx.fillText(text, px, py);
+  }
+
+  paintXY() {
+    const { ctx, P, W, H, col } = this;
+    this.shadeOutside((x, y) => P.ok(x, this.a, 0, y));
+    if (this.curves) {
+      this.curves.dots.forEach((d, k) => {
+        ctx.fillStyle = col[k ? '--c3' : '--c0'];
+        for (let i = 0; i < d.length; i += 2) {
+          const px = this.sx(d[i]), py = this.sy(d[i + 1]);
+          if (px >= -2 && px <= W + 2 && py >= -2 && py <= H + 2) ctx.fillRect(px - 1.3, py - 1.3, 2.6, 2.6);
+        }
+      });
+    }
+    const pts = this.now?.pts || [];
+    if (pts.length > 40) return;
+    pts.forEach(([x, y], i) => {
+      const px = this.sx(x), py = this.sy(y);
+      this.dot(px, py, 5, col['--accent']);
+      if (pts.length <= 12) this.label(String(i + 1), px + 8, py - 10, col['--accent']);
+    });
   }
 
   paintXA() {

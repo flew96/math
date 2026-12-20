@@ -1,4 +1,4 @@
-// Формулы с переменной x и параметром a: разбор текста, запись «как в тетради» и быстрая функция для счёта.
+// Формулы с неизвестными x, y и параметром a: разбор текста, запись «как в тетради» и быстрая функция для счёта.
 //
 // Понимает то, что пишут в задачах ЕГЭ: 2x, (x-1)(x+2), x², |x - a|, √(x+3), sqrt x, log_2(x), log_(a)(x),
 // log(2, x), ln, lg, sin²x, tg, ctg, arcsin…, e, π, min, max. Русские «а» и «х» тоже понимаются.
@@ -22,7 +22,7 @@ export class ExprError extends Error {
 
 function tokenize(src) {
   const out = [];
-  const s = src.replace(/[а]/g, 'a').replace(/[х]/g, 'x').replace(/[−–—]/g, '-').replace(/[·×∙⋅]/g, '*').replace(/÷/g, '/');
+  const s = src.replace(/[а]/g, 'a').replace(/[х]/g, 'x').replace(/[у]/g, 'y').replace(/[−–—]/g, '-').replace(/[·×∙⋅]/g, '*').replace(/÷/g, '/');
   let i = 0;
   while (i < s.length) {
     const c = s[i];
@@ -51,9 +51,9 @@ function tokenize(src) {
         continue;
       }
       const ch = c.toLowerCase();
-      if (ch === 'x' || ch === 'a') out.push({ t: 'var', v: ch, at });
+      if (ch === 'x' || ch === 'y' || ch === 'a') out.push({ t: 'var', v: ch, at });
       else if (ch === 'e') out.push({ t: 'const', v: 'e', at });
-      else throw new ExprError(`Непонятная буква «${c}»: переменная — x, параметр — a`, at);
+      else throw new ExprError(`Непонятная буква «${c}»: неизвестные — x и y, параметр — a`, at);
       i++;
       continue;
     }
@@ -210,7 +210,7 @@ export function parseExpr(src) {
 /** Число, записанное формулой без x и a: «2√2», «1/4», «-π/3» → значение */
 export function evalConst(src) {
   const e = parseExpr(src);
-  if (uses(e, 'x') || uses(e, 'a')) throw new ExprError('Здесь нужно число, без x и a', 0);
+  if (uses(e, 'x') || uses(e, 'y') || uses(e, 'a')) throw new ExprError('Здесь нужно число, без x, y и a', 0);
   const v = build(js(e))(0, 0, 0);
   if (!Number.isFinite(v)) throw new ExprError('Это выражение не имеет значения', 0);
   return v;
@@ -247,6 +247,31 @@ function splitList(src) {
   }
   parts.push(cur);
   return parts.map((s) => s.trim()).filter(Boolean);
+}
+
+/**
+ * Поле уравнения: строки (или части через «;» и «,») — уравнения и неравенства системы.
+ * → [{ kind: 'eq', eq: { left, right } } | { kind: 'cons', cons: [{ a, op, b }…] }] в порядке записи
+ */
+export function parseLines(src) {
+  const out = [];
+  for (const line of src.split('\n')) {
+    for (const part of splitList(line)) {
+      const p = new Parser(part);
+      const first = p.expr(), chain = [];
+      while (p.peek.t === 'cmp') { const op = p.next(); chain.push({ op: op.v, at: op.at, e: p.expr() }); }
+      if (p.peek.t !== 'end') throw new ExprError(`Лишнее в конце: «${part.slice(p.peek.at)}»`, p.peek.at);
+      if (!chain.length) { out.push({ kind: 'eq', eq: { left: first, right: { k: 'num', v: 0 } } }); continue; }
+      const eqs = chain.filter((c) => c.op === '=').length;
+      if (eqs === 1 && chain.length === 1) { out.push({ kind: 'eq', eq: { left: first, right: chain[0].e } }); continue; }
+      if (eqs) throw new ExprError(eqs > 1 ? 'Второй знак «=» лишний: каждое уравнение — с новой строки' : `В «${part}» смешаны «=» и неравенство`, chain[0].at);
+      const cons = [];
+      let left = first;
+      for (const c of chain) { cons.push({ a: left, op: c.op, b: c.e }); left = c.e; }
+      out.push({ kind: 'cons', cons });
+    }
+  }
+  return out;
 }
 
 /**
@@ -334,10 +359,15 @@ function js(n) {
   throw new Error('неизвестный узел ' + n.k);
 }
 
-const build = (body) => new Function('H', `return (x,a,t)=>${body};`)(H);
+const build = (body) => new Function('H', `return (x,a,t,y)=>${body};`)(H);
+
+/** Выражение → функция (x, a, t, y) */
+export const compileExpr = (n) => build(js(n));
 
 /** Условие ограничения как выражение: истинно ⇔ значение > 0 (или ≥ 0 для нестрогих) */
 function condJs(c) {
+  // служебное: выражение определено (y = √x подставили в уравнение без y — x ≥ 0 всё равно нужно)
+  if (c.op === 'def') return `(!Number.isNaN(${js(c.a)}))`;
   const d = `(${js(c.a)}-${js(c.b)})`;
   switch (c.op) {
     case '>=': return `(${d}>=-t)`;
@@ -367,8 +397,8 @@ function boundaries(eq, cons) {
   };
   walk(eq.left); walk(eq.right);
   for (const c of cons) {
-    walk(c.a); walk(c.b);
-    if (c.op !== '!=') out.push({ k: '-', a: c.a, b: c.b });
+    walk(c.a); if (c.b) walk(c.b);
+    if (c.op !== '!=' && c.op !== 'def') out.push({ k: '-', a: c.a, b: c.b });
   }
   return out;
 }
@@ -385,11 +415,11 @@ function edges(eq, cons) {
     n.args?.forEach(walk);
   };
   walk(eq.left); walk(eq.right);
-  cons.forEach((c) => { walk(c.a); walk(c.b); if (c.op === '!=' || c.op === '<' || c.op === '>') out.push({ k: '-', a: c.a, b: c.b }); });
+  cons.forEach((c) => { walk(c.a); if (c.b) walk(c.b); if (c.op === '!=' || c.op === '<' || c.op === '>') out.push({ k: '-', a: c.a, b: c.b }); });
   return out;
 }
 
-const uses = (n, v) => !!n && typeof n === 'object' && ((n.k === 'var' && n.v === v) || uses(n.a, v) || uses(n.b, v) || (n.args || []).some((m) => uses(m, v)));
+export const uses = (n, v) => !!n && typeof n === 'object' && ((n.k === 'var' && n.v === v) || uses(n.a, v) || uses(n.b, v) || (n.args || []).some((m) => uses(m, v)));
 const TRIG = new Set(['sin', 'cos', 'tg', 'ctg']);
 const periodic = (n) => !!n && typeof n === 'object' && ((n.k === 'fn' && TRIG.has(n.f) && uses(n.args[0], 'x')) || periodic(n.a) || periodic(n.b) || (n.args || []).some(periodic));
 
@@ -399,18 +429,26 @@ const periodic = (n) => !!n && typeof n === 'object' && ((n.k === 'fn' && TRIG.h
  * bounds и edges — функции (x, a) выражений-границ.
  */
 export function compileProblem(eqSrc, consSrc = '') {
-  const eq = parseEquation(eqSrc);
-  const cons = consSrc.trim() ? parseConstraints(consSrc) : [];
+  return compileAst(parseEquation(eqSrc), consSrc.trim() ? parseConstraints(consSrc) : []);
+}
+
+const consUse = (cons, v) => cons.some((c) => uses(c.a, v) || uses(c.b, v));
+
+/** То же из готовых узлов. allowY — для линий системы на плоскости (x; y): тогда у функций есть 4-й аргумент y */
+export function compileAst(eq, cons, { allowY = false } = {}) {
+  if (!allowY && (uses(eq.left, 'y') || uses(eq.right, 'y') || consUse(cons, 'y'))) {
+    throw new ExprError('Здесь есть y, а уравнение одно: для системы впишите второе уравнение с новой строки', 0);
+  }
   const okBody = cons.length ? cons.map(condJs).join('&&') : 'true';
   const plain = (n) => build(js(n));
-  const bnd = boundaries(eq, cons).map((n) => { const f = plain(n); return (x, a) => f(x, a, 1e-9); });
-  const edg = edges(eq, cons).map((n) => { const f = plain(n); return (x, a) => f(x, a, 1e-9); });
+  const bnd = boundaries(eq, cons).map((n) => { const f = plain(n); return (x, a, y) => f(x, a, 1e-9, y); });
+  const edg = edges(eq, cons).map((n) => { const f = plain(n); return (x, a, y) => f(x, a, 1e-9, y); });
   return {
     eq, cons,
     L: plain(eq.left), R: plain(eq.right),
     ok: build(okBody),
     bounds: bnd, edges: edg,
-    usesA: uses(eq.left, 'a') || uses(eq.right, 'a') || cons.some((c) => uses(c.a, 'a') || uses(c.b, 'a')),
+    usesA: uses(eq.left, 'a') || uses(eq.right, 'a') || consUse(cons, 'a'),
     usesX: uses(eq.left, 'x') || uses(eq.right, 'x'),
     periodic: periodic(eq.left) || periodic(eq.right),
   };

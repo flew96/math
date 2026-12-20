@@ -6,7 +6,8 @@
 //    при a = 1). Такие a ищем по «близости к событию» (roots.closeness): где она почти ноль.
 // 4. Критическое a узнаём как точное число (nice.js) и пересчитываем корни ровно в нём.
 
-import { solveAt, closeness, X } from './roots.js';
+import { X } from './roots.js';
+import { solveAny, closeAny } from './system.js';
 import { snap } from './nice.js';
 
 const PHI = (Math.sqrt(5) - 1) / 2;
@@ -28,7 +29,7 @@ export function aGrid() {
  */
 export function sweep(P, { onProgress = () => {}, xs = X, budget = 6000 } = {}) {
   let calls = 0, partial = false;
-  const at = (a) => { calls++; return solveAt(P, a, xs); };
+  const at = (a) => { calls++; return solveAny(P, a, xs); };
 
   if (!P.usesA) {
     const s = at(0);
@@ -57,14 +58,14 @@ export function sweep(P, { onProgress = () => {}, xs = X, budget = 6000 } = {}) 
   onProgress(0.75);
 
   // 3. события без смены числа корней по сторонам
-  const C = S.map((s) => (Number.isFinite(s.count) ? closeness(P, s, xs) : Infinity));
+  const C = S.map((s) => (Number.isFinite(s.count) ? closeAny(P, s, xs) : Infinity));
   for (let k = 1; k + 1 < as.length && calls <= budget; k++) {
     if (S[k - 1].count !== S[k].count || S[k].count !== S[k + 1].count) continue;
     const c = C[k];
     if (!(c < 0.1 && c <= C[k - 1] && c <= C[k + 1] && c < 0.999 * Math.max(C[k - 1], C[k + 1]))) continue;
     if (c === 0) { raw.push(as[k]); continue; }
     let lo = as[k - 1], hi = as[k + 1], bx = as[k], bc = c;
-    const f = (a) => { const s = at(a); return Number.isFinite(s.count) ? closeness(P, s, xs) : 0; };
+    const f = (a) => { const s = at(a); return Number.isFinite(s.count) ? closeAny(P, s, xs) : 0; };
     let p = hi - PHI * (hi - lo), q = lo + PHI * (hi - lo), fp = f(p), fq = f(q);
     for (let it = 0; it < 45 && hi - lo > 1e-12 * (1 + Math.abs(lo)); it++) {
       if (fp < fq) { hi = q; q = p; fq = fp; p = hi - PHI * (hi - lo); fp = f(p); }
@@ -89,14 +90,16 @@ export function sweep(P, { onProgress = () => {}, xs = X, budget = 6000 } = {}) 
   for (const g of groups) {
     const known = g.map(snap).find((nv) => nv.exact);
     const a0 = g[g.length >> 1];
+    // две соседние группы могли узнаться одним и тем же числом — это одна точка
+    if (known && crit.length && crit[crit.length - 1].at === known.value) continue;
     crit.push(point(known ? known.value : a0, known || snap(a0)));
   }
   function point(a, nv) {
     // точное число считаем с обычным допуском; приближённое (найденное делением) — с грубым:
     // касание в нём выполнено лишь до 10⁻¹¹
     calls++;
-    const s = solveAt(P, a, xs, nv.exact ? undefined : 1e-8);
-    return { at: a, text: nv.text, exact: nv.exact, count: s.count, roots: s.roots, inf: s.inf, many: s.many };
+    const s = solveAny(P, a, xs, nv.exact ? undefined : 1e-8);
+    return { at: a, text: nv.text, exact: nv.exact, count: s.count, roots: s.roots, pts: s.pts, inf: s.inf, many: s.many };
   }
 
   // промежутки между ними: число корней в пробной точке
@@ -133,13 +136,20 @@ function mergeSegments(segs) {
   return out;
 }
 
-/** Число корней по-русски: «нет корней», «1 корень», «2 корня», «5 корней», «бесконечно много» */
-export function countText(n, many = false) {
-  if (n === Infinity) return many ? 'бесконечно много (периодическое)' : 'бесконечно много';
-  if (n === 0) return 'корней нет';
+const WORDS = { root: ['корень', 'корня', 'корней'], sol: ['решение', 'решения', 'решений'] };
+
+/** Слово при числе: 1 корень, 2 корня, 5 корней; для системы — решение, решения, решений */
+export function countWord(n, sys = false) {
+  const [one, few, lots] = WORDS[sys ? 'sol' : 'root'];
   const m10 = n % 10, m100 = n % 100;
-  const w = m10 === 1 && m100 !== 11 ? 'корень' : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? 'корня' : 'корней';
-  return `${n} ${w}`;
+  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : lots;
+}
+
+/** Число корней по-русски: «нет корней», «1 корень», «2 корня», «5 корней», «бесконечно много» */
+export function countText(n, many = false, sys = false) {
+  if (n === Infinity) return many ? 'бесконечно много (периодическое)' : 'бесконечно много';
+  if (n === 0) return sys ? 'решений нет' : 'корней нет';
+  return `${n} ${countWord(n, sys)}`;
 }
 
 /**

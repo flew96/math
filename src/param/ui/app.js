@@ -1,8 +1,8 @@
-// Параметры: вписываешь уравнение с x и a — видишь корни при текущем a, двигаешь a, смотришь,
-// где число корней меняется, и получаешь ответ на вопрос задачи в виде ответа ЕГЭ.
-import { compileProblem, evalConst, equationHtml, constraintHtml } from '../expr.js';
-import { solveAt } from '../roots.js';
-import { countText, answer, ordered, rangeText } from '../sweep.js';
+// Параметры: вписываешь уравнение с x и a (или систему с x, y и a) — видишь решения при текущем a,
+// двигаешь a, смотришь, где их число меняется, и получаешь ответ на вопрос задачи в виде ответа ЕГЭ.
+import { evalConst, equationHtml, constraintHtml } from '../expr.js';
+import { compileAny, solveAny } from '../system.js';
+import { countText, countWord, answer, ordered, rangeText } from '../sweep.js';
 import { nice, approx } from '../nice.js';
 import { Plot, countVar, countAt } from './plot.js';
 import { sweepInBackground, planeInBackground } from './bg.js';
@@ -21,6 +21,7 @@ const st = {
 };
 let P = null, now = null, segments = null, sweeping = false;
 let showCase = false; // только что выбрали пример: когда разбор готов, поставить a, при котором выполнено условие
+const sys = () => !!P?.system;
 
 // ───────────────────────────── состояние: ссылка и память ─────────────────────────────
 
@@ -53,17 +54,21 @@ const plot = new Plot($('#plot'), {
 });
 plot.mode = st.mode;
 
+// точки плоскости (x; a) или линии системы — в фоне; запросы не чаще раза в 60 мс, окно и a берём на момент запроса
 let planeTimer = 0;
 function requestPlane() {
-  if (plot.mode !== 'xa' || !P) return;
-  clearTimeout(planeTimer);
+  if (!P || (plot.mode !== 'xa' && plot.mode !== 'xy') || planeTimer) return;
   planeTimer = setTimeout(async () => {
-    const box = plot.box(), problem = P;
+    planeTimer = 0;
+    const problem = P, mode = plot.mode;
+    const msg = mode === 'xy'
+      ? { kind: 'curves', eq: st.eq, cons: st.cons, a: st.a, box: plot.box('xy') }
+      : { kind: 'plane', eq: st.eq, cons: st.cons, box: plot.box('xa') };
     try {
-      const r = await planeInBackground({ kind: 'plane', eq: st.eq, cons: st.cons, box });
-      if (r && problem === P) plot.setDots(r);
+      const r = await planeInBackground(msg);
+      if (r && problem === P && mode === plot.mode) { if (mode === 'xy') plot.setCurves(r); else plot.setDots(r); }
     } catch { /* ошибка уже показана при разборе */ }
-  }, 90);
+  }, 60);
 }
 
 /** a со слайдера или с чертежа — округляем до разумного шага окна */
@@ -74,11 +79,18 @@ function roundA(a) {
 
 // ───────────────────────────── уравнение ─────────────────────────────
 
+/** Строки поля уравнения как в тетради; система — с фигурной скобкой */
+function linesHtml(lines) {
+  const parts = lines.map((l) => (l.kind === 'eq' ? equationHtml(l.eq) : constraintHtml(l.cons)));
+  if (parts.length === 1) return parts[0];
+  return `<span class="sys"><span class="brace" aria-hidden="true">{</span><span class="lines">${parts.map((p) => `<span>${p}</span>`).join('')}</span></span>`;
+}
+
 function compile() {
   const eqIn = $('#eq'), consIn = $('#cons'), eqShow = $('#eq-show'), consShow = $('#cons-show');
   let err = null, inCons = false;
-  try { compileProblem(st.eq, ''); } catch (e) { err = e; }
-  if (!err) { try { P = compileProblem(st.eq, st.cons); } catch (e) { err = e; inCons = true; } }
+  try { compileAny(st.eq, ''); } catch (e) { err = e; }
+  if (!err) { try { P = compileAny(st.eq, st.cons); } catch (e) { err = e; inCons = true; } }
   eqIn.toggleAttribute('aria-invalid', !!err && !inCons);
   consIn.toggleAttribute('aria-invalid', !!err && inCons);
   eqShow.className = 'mathshow'; consShow.className = 'mathshow';
@@ -93,14 +105,16 @@ function compile() {
     renderAll();
     return;
   }
-  eqShow.innerHTML = equationHtml(P.eq);
-  consShow.innerHTML = P.cons.length ? constraintHtml(P.cons) : '';
-  consShow.hidden = !P.cons.length;
-  if (!P.usesA) eqShow.innerHTML += '<small>В уравнении нет параметра a — число корней от a не зависит</small>';
+  eqShow.innerHTML = linesHtml(P.lines);
+  consShow.innerHTML = P.fieldCons.length ? constraintHtml(P.fieldCons) : '';
+  consShow.hidden = !P.fieldCons.length;
+  if (!P.usesA) eqShow.innerHTML += `<small>${sys() ? 'В системе' : 'В уравнении'} нет параметра a — число ${sys() ? 'решений' : 'корней'} от a не зависит</small>`;
   if (P.periodic && !P.cons.length) eqShow.innerHTML += '<small>Тригонометрия на всей прямой обычно даёт бесконечно много корней — задайте отрезок в ограничениях</small>';
   plot.setProblem(P);
+  plot.mode = sys() ? 'xy' : st.mode === 'xy' ? 'y' : st.mode;
+  renderNouns();
   segments = null;
-  now = solveAt(P, st.a);
+  now = solveAny(P, st.a);
   plot.setA(st.a, now);
   plot.fitAll();
   plot.draw();
@@ -159,8 +173,9 @@ function setA(a, text = null, fromPlot = false) {
   if (document.activeElement !== $('#a-val')) $('#a-val').value = st.aText;
   $('#a-range').value = a;
   if (P) {
-    now = solveAt(P, a);
+    now = solveAny(P, a);
     plot.setA(a, now);
+    if (plot.mode === 'xy') requestPlane();
   }
   renderNow(); renderBreakdown(); renderStrip();
   if (!fromPlot) save();
@@ -177,16 +192,42 @@ function syncRange() {
 // ───────────────────────────── правая панель ─────────────────────────────
 
 function chip(n, many) {
-  return `<span class="count" style="--k: var(${countVar(n)})">${esc(countText(n, many))}</span>`;
+  return `<span class="count" style="--k: var(${countVar(n)})">${esc(countText(n, many, sys()))}</span>`;
 }
+
+/** Слова на странице: уравнение и корни или система и решения */
+function renderNouns() {
+  const s = sys();
+  document.querySelectorAll('.noun-gen').forEach((el) => { el.textContent = s ? 'решений' : 'корней'; });
+  $('#q-what').textContent = s ? 'система' : 'уравнение';
+  $('#q-none').textContent = s ? 'не имеет решений' : 'не имеет корней';
+  $('#q-inf').textContent = s ? 'бесконечно много решений' : 'бесконечно много корней';
+  $('#eq-title').textContent = s ? 'Система' : 'Уравнение';
+  $('#cons-label').innerHTML = s ? 'Условия <small>— если есть: y ≥ 0, x &gt; 1</small>' : 'Где ищем корни <small>— если не на всей прямой</small>';
+}
+
+/** Число как в тетради: точно, если узнали, иначе 4 знака */
+const numHtml = (v) => { const nv = nice(v, 1e-10); return { text: nv.exact ? nv.text : approx(v, 4), exact: nv.exact }; };
 
 function renderNow() {
   const box = $('#now');
   $('#now-title').innerHTML = `При <i>a</i> = ${esc(st.aText)}`;
-  $('#badge').innerHTML = P && now ? `<i>a</i> = ${esc(st.aText)} · ${esc(countText(now.count, now.many))}` : '';
+  $('#badge').innerHTML = P && now ? `<i>a</i> = ${esc(st.aText)} · ${esc(countText(now.count, now.many, sys()))}` : '';
   $('#badge').hidden = !(P && now);
   if (!P || !now) { box.innerHTML = '<p class="empty">Впишите уравнение — здесь появятся корни.</p>'; return; }
   let html = chip(now.count, now.many);
+  if (sys()) {
+    if (now.inf.length) html += '<p class="note">Линии совпадают на целом участке — решений бесконечно много.</p>';
+    else if (now.many) html += '<p class="note">Решений больше шестидесяти — их бесконечно много.</p>';
+    else if (now.pts.length) {
+      html += '<ol class="roots pairs">' + now.pts.map(([x, y], i) => {
+        const p = numHtml(x), q = numHtml(y);
+        return `<li><span>${i + 1}</span> ${p.exact && q.exact ? '' : '≈ '}(<b>${esc(p.text)}</b>; <b>${esc(q.text)}</b>)</li>`;
+      }).join('') + '</ol>';
+    }
+    box.innerHTML = html;
+    return;
+  }
   if (now.inf.length) {
     html += `<p class="note">Уравнение верно при всех <i>x</i> из ${now.inf.map(([p, q]) => `[${esc(approxEnd(p))}; ${esc(approxEnd(q))}]`).join(', ')}.</p>`;
   }
@@ -260,7 +301,7 @@ function renderAnswer() {
   $('#q-op').value = op;
   $('#q-n').value = n ?? 0;
   $('#q-n').hidden = op === 'none' || op === 'inf';
-  $('#q-word').textContent = op === 'none' || op === 'inf' ? '' : countText(Number(n) || 0).replace(/^\d+ /, '').replace('корней нет', 'корней');
+  $('#q-word').textContent = op === 'none' || op === 'inf' ? '' : countWord(Number(n) || 0, sys());
   const out = $('#q-answer');
   if (!P) { out.textContent = ''; return; }
   if (!segments) { out.innerHTML = '<span class="wait">считаю…</span>'; return; }
@@ -270,8 +311,13 @@ function renderAnswer() {
 function renderAll() { renderNow(); renderBreakdown(); renderStrip(); renderAnswer(); renderMode(); }
 
 function renderMode() {
+  $('.modes').hidden = sys();
   $('#mode-y').setAttribute('aria-selected', plot.mode === 'y');
   $('#mode-xa').setAttribute('aria-selected', plot.mode === 'xa');
+  if (plot.mode === 'xy') {
+    $('#legend').innerHTML = '<span class="sw" style="--k: var(--c0)"></span><span>первое уравнение</span><span class="sw" style="--k: var(--c3)"></span><span>второе</span><span class="sw dot"></span><span>решения — общие точки</span>';
+    return;
+  }
   $('#legend').innerHTML = plot.mode === 'y'
     ? '<span class="sw" style="--k: var(--c0)"></span><span>левая часть</span><span class="sw" style="--k: var(--c3)"></span><span>правая часть</span><span class="sw dot"></span><span>корни</span>'
     : '<span class="sw" style="--k: var(--ink)"></span><span>пары (<i>x</i>; <i>a</i>), где равенство верно</span><span class="sw" style="--k: var(--accent)"></span><span><i>a</i> = … — тяните или щёлкните</span>';
@@ -285,12 +331,28 @@ let typing = 0;
 for (const id of ['eq', 'cons']) {
   $(`#${id}`).addEventListener('input', (e) => {
     st[id] = e.target.value;
+    if (id === 'eq') fitEq();
     st.task = '';
     $('#task').hidden = true;
     clearTimeout(typing);
     typing = setTimeout(() => { compile(); save(); }, 250);
   });
 }
+
+/** Поле уравнения растёт по числу строк */
+function fitEq() {
+  const el = $('#eq');
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight + 2}px`;
+}
+$('#add-eq').addEventListener('click', () => {
+  const el = $('#eq');
+  if (!/\n\s*$/.test(el.value)) el.value = el.value.replace(/\s*$/, '') + '\n';
+  st.eq = el.value;
+  fitEq();
+  el.focus();
+  el.setSelectionRange(el.value.length, el.value.length);
+});
 
 $('#a-val').addEventListener('change', (e) => {
   const text = e.target.value.trim();
@@ -353,6 +415,7 @@ ex.addEventListener('change', () => {
   Object.assign(st, { eq: e.eq, cons: e.cons, q: { ...e.q }, task: e.text });
   showCase = true;
   $('#eq').value = st.eq; $('#cons').value = st.cons;
+  fitEq();
   renderTask();
   compile(); save();
 });
@@ -372,7 +435,7 @@ $('#copy-link').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(url); toast('Ссылка на задачу скопирована'); } catch { window.prompt('Скопируйте ссылку:', url); }
 });
 $('#feedback').addEventListener('click', () => {
-  const body = `_Опишите, что делали, что ожидали и что получилось — или идею._\n\n---\nРаздел: параметры. Уравнение: \`${st.eq}\`${st.cons ? `, ограничения: \`${st.cons}\`` : ''}, a = ${st.aText}.\n[Открыть задачу](${link()})`;
+  const body = `_Опишите, что делали, что ожидали и что получилось — или идею._\n\n---\nРаздел: параметры. Уравнение: \`${st.eq.replace(/\n/g, '; ')}\`${st.cons ? `, ограничения: \`${st.cons}\`` : ''}, a = ${st.aText}.\n[Открыть задачу](${link()})`;
   window.open(`${ISSUES}?${new URLSearchParams({ title: '[Параметры] ', body })}`, '_blank', 'noopener');
 });
 
@@ -384,8 +447,22 @@ document.addEventListener('keydown', (e) => {
 
 $('#eq').value = st.eq;
 $('#cons').value = st.cons;
+fitEq();
 $('#a-val').value = st.aText;
 syncRange();
 $('#a-range').value = st.a;
 renderTask();
 compile();
+
+// ссылку на задачу открыли, когда страница уже открыта: меняется только «#…»
+window.addEventListener('hashchange', () => {
+  const h = fromHash();
+  if (!h) return;
+  history.replaceState(null, '', location.pathname);
+  stopPlay();
+  Object.assign(st, h);
+  $('#eq').value = st.eq; $('#cons').value = st.cons; $('#a-val').value = st.aText;
+  st.amin = Math.min(st.amin, Math.floor(st.a)); st.amax = Math.max(st.amax, Math.ceil(st.a));
+  syncRange(); $('#a-range').value = st.a;
+  fitEq(); renderTask(); compile(); save();
+});
