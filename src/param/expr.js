@@ -447,6 +447,70 @@ export const uses = (n, v) => !!n && typeof n === 'object' && ((n.k === 'var' &&
 const TRIG = new Set(['sin', 'cos', 'tg', 'ctg']);
 const periodic = (n) => !!n && typeof n === 'object' && ((n.k === 'fn' && TRIG.has(n.f) && uses(n.args[0], 'x')) || periodic(n.a) || periodic(n.b) || (n.args || []).some(periodic));
 
+const gcdInt = (p, q) => { while (q) [p, q] = [q, p % q]; return p; };
+/** v ≈ p/q с q ≤ 1000 → [p, q], иначе null */
+function ratio(v) {
+  for (let q = 1; q <= 1000; q++) {
+    const p = Math.round(v * q);
+    if (p !== 0 && Math.abs(v * q - p) <= 1e-9 * Math.abs(p)) return [p, q];
+  }
+  return null;
+}
+
+/**
+ * Период по a, если a входит только в sin, cos, tg, ctg от c·a + (выражение без a) с числом c:
+ * x² = sin 20a, sin x = cos a, x² + y² = 1 и y = sin a. Тогда число корней повторяется с периодом —
+ * НОК периодов 2π/c (π/c у tg и ctg). → { T, unit: 'π' | '1', p, q } (T = p/q·unit) или null.
+ */
+export function aPeriod(nodes) {
+  const consts = (n) => !uses(n, 'a') && !uses(n, 'x') && !uses(n, 'y');
+  const val = (n) => compileExpr(n)(0, 0, 0, 0);
+  // n = c·a + (без a) → c; иначе null
+  const coef = (n) => {
+    if (!uses(n, 'a')) return 0;
+    if (n.k === 'var') return 1;
+    if (n.k === 'neg') { const c = coef(n.a); return c === null ? null : -c; }
+    if (n.k === '+' || n.k === '-') {
+      const p = coef(n.a), q = coef(n.b);
+      return p === null || q === null ? null : n.k === '+' ? p + q : p - q;
+    }
+    if (n.k === '*') {
+      if (consts(n.a)) { const c = coef(n.b); return c === null ? null : val(n.a) * c; }
+      if (consts(n.b)) { const c = coef(n.a); return c === null ? null : val(n.b) * c; }
+      return null;
+    }
+    if (n.k === '/' && consts(n.b)) { const c = coef(n.a); return c === null ? null : c / val(n.b); }
+    return null;
+  };
+  const periods = [];
+  let ok = true;
+  const walk = (n) => {
+    if (!ok || !n || typeof n !== 'object' || !uses(n, 'a')) return;
+    if (n.k === 'var') { ok = false; return; } // a вне тригонометрии
+    if (n.k === 'fn' && TRIG.has(n.f)) {
+      const c = coef(n.args[0]);
+      if (c === null || !Number.isFinite(c)) { ok = false; return; }
+      if (c !== 0) periods.push((n.f === 'tg' || n.f === 'ctg' ? Math.PI : 2 * Math.PI) / Math.abs(c));
+      return;
+    }
+    walk(n.a); walk(n.b); n.args?.forEach(walk);
+  };
+  nodes.forEach(walk);
+  if (!ok || !periods.length) return null;
+  // все периоды — рациональные кратные одного и того же: π (sin 20a) или 1 (sin πa)
+  for (const [unit, u] of [['π', Math.PI], ['1', 1]]) {
+    const rs = periods.map((T) => ratio(T / u));
+    if (rs.some((r) => !r)) continue;
+    let p = rs[0][0], q = rs[0][1];
+    for (const [pp, qq] of rs.slice(1)) { p = p / gcdInt(p, pp) * pp; q = gcdInt(q, qq); }
+    const T = p / q * u;
+    // период намного больше самого короткого — на один период не хватит сетки
+    if (T > 24 * Math.min(...periods) * (1 + 1e-9)) return null;
+    return { T, unit, p, q };
+  }
+  return null;
+}
+
 /**
  * Готовая к счёту задача: { L, R, M, ok, bounds, edges, usesA, usesX, periodic, eq, cons }.
  * L, R — левая и правая части (x, a, t); M — величина слагаемых обеих частей (для допуска); ok — выполнены ли ограничения на x;
@@ -476,6 +540,7 @@ export function compileAst(eq, cons, { allowY = false } = {}) {
     usesA: uses(eq.left, 'a') || uses(eq.right, 'a') || consUse(cons, 'a'),
     usesX: uses(eq.left, 'x') || uses(eq.right, 'x'),
     periodic: periodic(eq.left) || periodic(eq.right),
+    period: aPeriod([eq.left, eq.right, ...cons.flatMap((c) => [c.a, c.b])]),
   };
 }
 

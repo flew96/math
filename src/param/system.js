@@ -8,7 +8,7 @@
 // его решает roots.js со всеми касаниями, границами и выколотыми точками. Решения системы — точки
 // (x; y) всех ветвей без повторов (ветви y = +√D и y = −√D сходятся там, где D = 0).
 
-import { parseLines, parseConstraints, compileAst, compileExpr, uses, ExprError } from './expr.js';
+import { parseLines, parseConstraints, compileAst, compileExpr, uses, aPeriod, ExprError } from './expr.js';
 import { solveAt, closeness, X } from './roots.js';
 import { planeDots } from './plane.js';
 
@@ -206,6 +206,7 @@ export function compileSystem(eqs, cons) {
     ok: all.ok,
     usesA, usesX: true,
     periodic: branches.some((b) => b.P.periodic),
+    period: aPeriod([...eqs.flatMap((e) => [e.left, e.right]), ...cons.flatMap((c) => [c.a, c.b])]),
     solvedFor: { eq: best.i, v: best.v, count: best.br.length },
   };
 }

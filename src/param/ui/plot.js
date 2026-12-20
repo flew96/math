@@ -7,6 +7,7 @@
 // На плоскости (x; a) прямую a = … можно тянуть, а щелчок ставит a в точку щелчка.
 
 import { curveDots } from '../system.js';
+import { wrapA, tile, snapIn } from '../sweep.js';
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const COUNT_VARS = ['--muted', '--c1', '--c3', '--c2', '--c0', '--c4', '--c5'];
@@ -26,9 +27,10 @@ function tickText(v, step) {
   return s.replace('-', '−').replace('.', ',');
 }
 
-/** Число корней при данном a по разбору */
-export function countAt(segments, a) {
+/** Число корней при данном a по разбору; period — у периодической задачи разбор на один период */
+export function countAt(segments, a, period = null) {
   if (!segments) return null;
+  a = wrapA(segments, period, a);
   for (const s of segments) if ('at' in s && Math.abs(s.at - a) <= 1e-9 * (1 + Math.abs(a))) return s.count;
   for (const s of segments) if (!('at' in s) && a > s.lo && a < s.hi) return s.count;
   return null;
@@ -42,7 +44,7 @@ export class Plot {
     this.onView = onView;
     this.mode = 'y';
     this.views = { y: { cx: 0, cy: 0, kx: 40, ky: 40 }, xa: { cx: 0, cy: 0, kx: 40, ky: 40 }, xy: { cx: 0, cy: 0, kx: 40, ky: 40 } };
-    this.P = null; this.a = 0; this.now = null; this.segments = null; this.dots = null; this.curves = null;
+    this.P = null; this.a = 0; this.now = null; this.segments = null; this.period = null; this.dots = null; this.curves = null;
     this.touched = { y: false, xa: false, xy: false }; // окно сдвигали руками — не «вписываем» его сами
     this.W = 0; this.H = 0;
     this.quiet = true; // пока строимся, не зовём onView: вызывающий ещё не получил объект
@@ -87,10 +89,10 @@ export class Plot {
     return mode === 'xa' ? { x0, x1, a0: y0, a1: y1, cols, rows } : { x0, x1, y0, y1, cols, rows };
   }
 
-  setProblem(P) { this.P = P; this.dots = null; this.curves = null; this.segments = null; this.touched = { y: false, xa: false, xy: false }; }
+  setProblem(P) { this.P = P; this.dots = null; this.curves = null; this.segments = null; this.period = null; this.touched = { y: false, xa: false, xy: false }; }
   setCurves(c) { this.curves = c; if (this.mode === 'xy') this.draw(); }
   setA(a, now) { this.a = a; this.now = now; this.draw(); }
-  setSegments(s) { this.segments = s; this.draw(); }
+  setSegments(s, period = null) { this.segments = s; this.period = period; this.draw(); }
   setDots(d) { this.dots = d; if (this.mode === 'xa') this.draw(); }
   setMode(m) { this.mode = m; this.draw(); this.onView(); }
 
@@ -362,7 +364,9 @@ export class Plot {
     this.shadeOutside((x, a) => P.ok(x, a, 0));
 
     // критические значения: пунктир через всё окно
-    const crit = (this.segments || []).filter((s) => 'at' in s);
+    // у периодической задачи — точки одного периода, повторённые на окно (если их не слишком много)
+    const a0 = Math.min(this.wy(H), this.wy(0)), a1 = Math.max(this.wy(H), this.wy(0));
+    const crit = this.segments ? (tile(this.segments, this.period, a0, a1, 2000) || []).filter((s) => 'at' in s) : [];
     ctx.font = `12px ${this.uiFont}`;
     for (const s of crit) {
       const py = this.sy(s.at);
@@ -386,7 +390,7 @@ export class Plot {
     // полоса справа: число корней при каждом a
     if (this.segments) {
       for (let py = 0; py < H; py += 2) {
-        const n = countAt(this.segments, this.wy(py + 1));
+        const n = countAt(this.segments, this.wy(py + 1), this.period);
         if (n === null) continue;
         ctx.fillStyle = col[countVar(n)]; ctx.globalAlpha = n === 0 ? 0.35 : 0.75;
         ctx.fillRect(W - 10, py, 10, 2);
@@ -405,7 +409,7 @@ export class Plot {
       const py = this.sy(s.at);
       if (py < 8 || py > H - 8 || py - lastY < 16) continue;
       lastY = py;
-      const text = `a = ${s.text}`;
+      const text = `a = ${s.text ?? snapIn(s.at, this.period).text}`;
       ctx.font = `13px ${this.mathFont}`;
       ctx.lineWidth = 4; ctx.strokeStyle = col['--paper']; ctx.strokeText(text, 8, py - 9);
       ctx.fillStyle = col['--ink-2']; ctx.fillText(text, 8, py - 9);
