@@ -5,6 +5,8 @@
 // 3. Число корней может меняться в одной точке, не меняясь по сторонам (корни x = a и x = 1 совпадают
 //    при a = 1). Такие a ищем по «близости к событию» (roots.closeness): где она почти ноль.
 // 4. Критическое a узнаём как точное число (nice.js) и пересчитываем корни ровно в нём.
+// 5. Если a входит только в sin, cos, tg, ctg от c·a + … (P.period), число корней периодично: разбираем
+//    один период и пишем ответ с k ∈ ℤ. Тогда segments — один период [c; c + T), начиная с точки c.
 
 import { X } from './roots.js';
 import { solveAny, closeAny } from './system.js';
@@ -22,9 +24,47 @@ export function aGrid() {
   return [...tail.map((a) => -a).reverse(), ...dense, ...tail];
 }
 
+const gcd = (p, q) => { p = Math.abs(p); q = Math.abs(q); while (q) [p, q] = [q, p % q]; return p; };
+/** n/d·unit по-школьному: 3π/20, −π, 2, 1/2 */
+function fracText(n, d, unit) {
+  const g = gcd(n, d) || 1;
+  n /= g; d /= g;
+  const m = Math.abs(n), sign = n < 0 ? '−' : '';
+  const top = unit === 'π' ? `${m === 1 ? '' : m}π` : `${m}`;
+  return `${sign}${top}${d === 1 ? '' : `/${d}`}`;
+}
+/** Период задачи { T, unit, p, q } (T = p/q·unit), уменьшенный в m раз, — с точной записью */
+const periodOf = (P0, m = 1) => ({ T: P0.T / m, unit: P0.unit, p: P0.p, q: P0.q * m, text: fracText(P0.p, P0.q * m, P0.unit) });
+
 /**
- * → { segments, range, calls, partial }
+ * Узнать число как простую долю периода (n/s·T, s ≤ 24): при cos 1000a точки — кратные π/1000,
+ * их знаменатели больше, чем узнаёт nice. Иначе — как обычно (snap). Допуск строгий: долей много,
+ * и с допуском 10⁻⁵ arctg(17/12) = 0,9561334 сошёл бы за 7π/23 = 0,9561369.
+ */
+export function snapIn(v, period) {
+  if (period && period.p) {
+    const r = v / period.T;
+    for (let s = 1; s <= 24; s++) {
+      const n = Math.round(r * s);
+      if (Math.abs(v - n / s * period.T) <= 1e-9 * (1 + Math.abs(v))) {
+        return n === 0 ? { text: '0', exact: true, value: 0 } : { text: fracText(period.p * n, period.q * s, period.unit), exact: true, value: n / s * period.T };
+      }
+    }
+  }
+  return snap(v);
+}
+
+/** Сетка на период T с запасом по краям: событие в самом начале периода видно с обеих сторон */
+function periodGrid(T) {
+  const out = [];
+  for (let k = -40; k <= 840; k++) out.push(k === 800 ? T : k * T / 800);
+  return out;
+}
+
+/**
+ * → { segments, period, range, calls, partial }
  * segments — по порядку: { lo, hi, count } (промежуток) и { at, text, exact, count, roots } (точка).
+ * period — { T, text } для периодической задачи (тогда segments — один период), иначе null.
  * onProgress(доля 0…1) — для полоски «считаю».
  */
 export function sweep(P, { onProgress = () => {}, xs = X, budget = 6000 } = {}) {
@@ -33,10 +73,11 @@ export function sweep(P, { onProgress = () => {}, xs = X, budget = 6000 } = {}) 
 
   if (!P.usesA) {
     const s = at(0);
-    return { segments: [{ lo: -Infinity, hi: Infinity, count: s.count, many: s.many }], range: [-Infinity, Infinity], calls, partial };
+    return { segments: [{ lo: -Infinity, hi: Infinity, count: s.count, many: s.many }], period: null, range: [-Infinity, Infinity], calls, partial };
   }
 
-  const as = aGrid(), S = [];
+  const T = P.period ? P.period.T : 0;
+  const as = T ? periodGrid(T) : aGrid(), S = [];
   for (let k = 0; k < as.length; k++) {
     S.push(at(as[k]));
     if (k % 50 === 0) onProgress(0.6 * k / as.length);
@@ -99,7 +140,62 @@ export function sweep(P, { onProgress = () => {}, xs = X, budget = 6000 } = {}) 
     // касание в нём выполнено лишь до 10⁻¹¹
     calls++;
     const s = solveAny(P, a, xs, nv.exact ? undefined : 1e-8);
-    return { at: a, text: nv.text, exact: nv.exact, count: s.count, roots: s.roots, pts: s.pts, inf: s.inf, many: s.many };
+    let { count, roots, pts } = s;
+    if (!nv.exact && Number.isFinite(count)) {
+      // a найдено лишь до 10⁻¹¹, и сливающиеся в нём корни ещё разнесены на √(10⁻¹¹) ≈ 3·10⁻⁶ (x² = a³ − 3
+      // при a = ∛3): в самой точке это один корень
+      const near = (u, v) => Math.abs(u - v) <= 1e-5 * (1 + Math.abs(u));
+      if (pts) {
+        pts = pts.filter((p, i) => !pts.slice(0, i).some((q) => near(p[0], q[0]) && near(p[1], q[1])));
+        count = pts.length;
+      } else {
+        roots = roots.filter((r, i) => i === 0 || !near(r, roots[i - 1]));
+        count = roots.length;
+      }
+    }
+    return { at: a, text: nv.text, exact: nv.exact, count, roots, pts, inf: s.inf, many: s.many };
+  }
+
+  if (T) return periodic();
+  function periodic() {
+    // точки периода [0; T): найденные за его краями переносим внутрь и узнаём как доли периода
+    const per = periodOf(P.period);
+    const tol = 1e-9 * (1 + T), pts = [];
+    for (const c of crit) {
+      let v = c.at - T * Math.floor(c.at / T);
+      if (v <= tol || T - v <= tol) v = 0;
+      let p = c;
+      if (Math.abs(v - c.at) > tol) {
+        // перенесли — узнаём заново и считаем корни в самой точке
+        const nv = snapIn(v, per);
+        p = point(nv.exact ? nv.value : v, nv);
+      } else if (!c.exact) {
+        const nv = snapIn(v, per);
+        if (nv.exact) p = point(nv.value, nv);
+      }
+      if (!pts.some((q) => Math.abs(q.at - p.at) <= tol)) pts.push(p);
+    }
+    pts.sort((p, q) => p.at - q.at);
+    const whole = () => {
+      const s = at(GENERIC * T);
+      return { segments: [{ lo: -Infinity, hi: Infinity, count: s.count, many: s.many }], period: null, range: [-Infinity, Infinity], calls, partial };
+    };
+    if (!pts.length) return whole();
+    let segs = [];
+    pts.forEach((p, i) => {
+      const lo = p.at, hi = i + 1 < pts.length ? pts[i + 1].at : pts[0].at + T;
+      const s = at(lo + GENERIC * (hi - lo));
+      segs.push(p, { lo, hi, count: s.count, many: s.many });
+    });
+    segs = mergeSegments(segs);
+    // первая точка — тоже не событие, если по обе стороны (через конец периода) то же число корней
+    while ('at' in segs[0] && segs[0].count === segs[1].count && segs[0].count === segs[segs.length - 1].count) {
+      if (segs.length <= 2) return whole();
+      const first = segs[1], last = segs[segs.length - 1];
+      segs = [...segs.slice(2, -1), { ...last, hi: first.hi + T, many: !!(last.many || first.many) }];
+    }
+    onProgress(1);
+    return { segments: segs, period: per, range: [segs[0].at, segs[0].at + T], calls, partial };
   }
 
   // промежутки между ними: число корней в пробной точке
@@ -119,7 +215,7 @@ export function sweep(P, { onProgress = () => {}, xs = X, budget = 6000 } = {}) 
   // точка, где число корней то же, что слева и справа, — не событие
   segs = mergeSegments(segs);
   onProgress(1);
-  return { segments: segs, range: [as[0], as[as.length - 1]], calls, partial };
+  return { segments: segs, period: null, range: [as[0], as[as.length - 1]], calls, partial };
 }
 
 function mergeSegments(segs) {
@@ -152,11 +248,115 @@ export function countText(n, many = false, sys = false) {
   return `${n} ${countWord(n, sys)}`;
 }
 
+// ─────────────────────────── периодический ответ ───────────────────────────
+
+/** Слагаемое с k для периода: π/10 → «πk/10», 2π → «2πk», 1 → «k», 1/2 → «k/2» */
+export function kTerm(Ttext) {
+  const m = /^([^/]*)(\/\d+)?$/.exec(Ttext);
+  if (!m || m[1].includes(',')) return `${Ttext}·k`;
+  return `${m[1] === '1' ? '' : m[1]}k${m[2] || ''}`;
+}
+/** «π/20 + πk/10»; при нуле — просто «πk/10» */
+const plusK = (v, kt, period) => { const t = snapIn(v, period).text; return t === '0' ? kt : `${t} + ${kt}`; };
+const near = (p, q) => Math.abs(p - q) <= 1e-7 * (1 + Math.abs(p));
+
+/** a, перенесённое в период разбора [c; c + T) */
+export function wrapA(segments, period, a) {
+  if (!period || !segments.length || !('at' in segments[0])) return a;
+  const c = segments[0].at, T = period.T;
+  const v = c + (a - c) - T * Math.floor((a - c) / T);
+  return near(v, c + T) ? c : v;
+}
+
+/**
+ * Разбор одного периода, повторённый на [lo; hi] — для полосы и чертежа. У перенесённых точек text: null.
+ * null — если повторов слишком много (период мал по сравнению с окном).
+ */
+export function tile(segments, period, lo, hi, max = 4000) {
+  if (!period) return segments;
+  const T = period.T, c = segments[0].at;
+  const j0 = Math.floor((lo - c) / T) - 1, j1 = Math.ceil((hi - c) / T);
+  if ((j1 - j0 + 1) * segments.length > max) return null;
+  const out = [];
+  for (let j = j0; j <= j1; j++) {
+    for (const s of segments) {
+      out.push('at' in s ? { ...s, at: s.at + j * T, text: j ? null : s.text } : { ...s, lo: s.lo + j * T, hi: s.hi + j * T });
+    }
+  }
+  return out;
+}
+
+/**
+ * Сдвиг на целое число периодов: точка — в [0; T), промежуток — концами поближе к нулю
+ * ([−π/2 + πk; 0,9561 + πk), а не [π/2 + πk; 4,0977 + πk)); при равенстве — с началом ≥ 0
+ */
+function rep(p, T) {
+  let j;
+  if (p.single) j = Math.floor(p.lo / T + 1e-9);
+  else {
+    const size = (i) => Math.max(Math.abs(p.lo - i * T), Math.abs(p.hi - i * T));
+    const j0 = Math.round((p.lo + p.hi) / 2 / T);
+    j = [j0 - 1, j0, j0 + 1].reduce((b, i) => {
+      const d = size(i) - size(b);
+      return d < -1e-9 * T || (Math.abs(d) <= 1e-9 * T && p.lo - i * T >= 0 && p.lo - b * T < 0) ? i : b;
+    });
+  }
+  return j ? { ...p, lo: p.lo - j * T, hi: p.hi - j * T } : p;
+}
+
+/** Куски ответа на одном периоде; кусок через конец периода склеен с куском в начале следующего */
+function periodicAnswer(segments, pred, period, complement = true) {
+  const T = period.T, c = segments[0].at;
+  if (segments.every((s) => pred(s.count))) return { text: 'a — любое число', pieces: [{ lo: -Infinity, hi: Infinity, loIn: false, hiIn: false, single: false }] };
+  // все, кроме отдельных точек: «a ≠ π/2 + πk» вместо промежутков длиной в период
+  if (complement) {
+    const not = periodicAnswer(segments, (n) => !pred(n), period, false);
+    if (not.pieces.length && not.pieces.every((p) => p.single)) {
+      return { text: `${not.parts.map((t) => `a ≠ ${t.slice(1, -1)}`).join(', ')}, k ∈ ℤ`, pieces: null, except: not.pieces, period: not.period };
+    }
+  }
+  let pieces = [];
+  let cur = null;
+  for (const s of segments) {
+    if (!pred(s.count)) { if (cur) pieces.push(cur); cur = null; continue; }
+    if ('at' in s) {
+      if (cur) { cur.hi = s.at; cur.hiIn = true; cur.single = false; } else cur = { lo: s.at, hi: s.at, loIn: true, hiIn: true, single: true };
+    } else if (cur) { cur.hi = s.hi; cur.hiIn = false; cur.single = false; } else cur = { lo: s.lo, hi: s.hi, loIn: false, hiIn: false, single: false };
+  }
+  if (cur) pieces.push(cur);
+  if (!pieces.length) return { text: 'таких a нет', pieces };
+  const first = pieces[0], last = pieces[pieces.length - 1];
+  if (pieces.length > 1 && first.lo === c && first.loIn && near(last.hi, c + T) && !last.hiIn) {
+    last.hi = first.hi + T; last.hiIn = first.hiIn; last.single = false;
+    pieces.shift();
+  }
+  // наименьший период самого ответа: при x² = sin 20a один корень при a = 0 и a = π/20 — это πk/20
+  let Tr = T, per = period;
+  for (let m = pieces.length; m >= 2; m--) {
+    if (pieces.length % m) continue;
+    const r = pieces.length / m, step = T / m;
+    const same = pieces.every((p, i) => {
+      if (i < r) return true;
+      const q = pieces[i - r];
+      return p.single === q.single && p.loIn === q.loIn && p.hiIn === q.hiIn && near(p.lo, q.lo + step) && near(p.hi, q.hi + step);
+    });
+    if (same) { pieces = pieces.slice(0, r); Tr = step; per = period.p ? periodOf(period, m) : { T: step, text: snap(step).text }; break; }
+  }
+  pieces = pieces.map((p) => rep(p, Tr)).sort((p, q) => p.lo - q.lo);
+  const kt = kTerm(per.text);
+  const parts = pieces.map((p) => (p.single ? `{${plusK(p.lo, kt, per)}}`
+    : `${p.loIn ? '[' : '('}${plusK(p.lo, kt, per)}; ${plusK(p.hi, kt, per)}${p.hiIn ? ']' : ')'}`));
+  const text = parts.length === 1 && pieces[0].single ? `a = ${parts[0].slice(1, -1)}, k ∈ ℤ` : `a ∈ ${parts.join(' ∪ ')}, k ∈ ℤ`;
+  return { text, pieces, parts, period: Tr };
+}
+
 /**
  * Значения a, при которых число корней подходит под условие, в виде ответа ЕГЭ:
- * «a ∈ (−∞; −2] ∪ {0} ∪ (3; 5)». → { text, pieces } ; pieces — [{ lo, hi, loIn, hiIn } | { at }]
+ * «a ∈ (−∞; −2] ∪ {0} ∪ (3; 5)»; для периодической задачи — «a ∈ (πk/10; π/20 + πk/10), k ∈ ℤ».
+ * → { text, pieces } ; pieces — [{ lo, hi, loIn, hiIn } | { at }]
  */
-export function answer(segments, pred) {
+export function answer(segments, pred, period = null) {
+  if (period) return periodicAnswer(segments, pred, period);
   const pieces = [];
   let cur = null;
   const close = () => { if (cur) pieces.push(cur); cur = null; };
@@ -192,21 +392,22 @@ export function answer(segments, pred) {
 }
 
 /** Ответ по каждому встречающемуся числу корней: [{ count, many, text }] по возрастанию числа корней */
-export function byCount(segments) {
+export function byCount(segments, period = null) {
   const counts = [...new Set(segments.map((s) => s.count))].sort((p, q) => p - q);
   return counts.map((count) => ({
     count,
     many: segments.some((s) => s.count === count && s.many),
-    text: answer(segments, (n) => n === count).text,
+    text: answer(segments, (n) => n === count, period).text,
   }));
 }
 
 /**
  * Разбор по порядку: соседние промежутки и точки с одинаковым числом корней склеены.
- * → [{ count, many, lo, hi, loIn, hiIn, single, loText, hiText, pick }] ; pick — какое a показать по щелчку
+ * → [{ count, many, lo, hi, loIn, hiIn, single, loText, hiText, atText, pick }] ; pick — какое a показать
+ * по щелчку, atText — запись этого a у точки. Для периодической задачи — один период, концы «… + πk/10».
  */
-export function ordered(segments) {
-  const rows = [];
+export function ordered(segments, period = null) {
+  let rows = [];
   const textOf = (v) => segments.find((s) => 'at' in s && s.at === v)?.text;
   for (const s of segments) {
     const last = rows[rows.length - 1];
@@ -220,9 +421,27 @@ export function ordered(segments) {
       ? { count: s.count, many: !!s.many, lo: s.at, hi: s.at, loIn: true, hiIn: true, single: true }
       : { count: s.count, many: !!s.many, lo: s.lo, hi: s.hi, loIn: false, hiIn: false, single: false });
   }
+  if (period && rows.length > 1 && rows[0].count === rows[rows.length - 1].count) {
+    // через конец периода: (…; c + T) и [c; …) — один промежуток
+    const f = rows.shift(), l = rows[rows.length - 1];
+    l.hi = f.hi + period.T; l.hiIn = f.hiIn; l.single = false; l.many ||= f.many;
+  }
+  if (period) {
+    // как в ответе: (−π/2 + 2πk; π/2 + 2πk), а не (3π/2 + 2πk; 5π/2 + 2πk)
+    const kt = kTerm(period.text);
+    rows = rows.map((r) => rep(r, period.T)).sort((p, q) => p.lo - q.lo);
+    for (const r of rows) {
+      r.atText = snapIn(r.lo, period).text;
+      r.loText = plusK(r.lo, kt, period);
+      r.hiText = plusK(r.hi, kt, period);
+      r.pick = r.single ? r.lo : (r.lo + r.hi) / 2;
+    }
+    return rows;
+  }
   for (const r of rows) {
     r.loText = textOf(r.lo);
     r.hiText = textOf(r.hi);
+    r.atText = r.loText;
     r.pick = r.single ? r.lo
       : r.lo === -Infinity && r.hi === Infinity ? 0
       : r.lo === -Infinity ? r.hi - 1

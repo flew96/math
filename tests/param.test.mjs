@@ -2,9 +2,9 @@
 // ответы к которым получены вручную (графическим методом или через замену).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compileProblem, parseEquation, parseConstraints, toHtml, ExprError } from '../src/param/expr.js';
+import { compileProblem, parseEquation, parseConstraints, toHtml, ExprError, aPeriod } from '../src/param/expr.js';
 import { solveAt } from '../src/param/roots.js';
-import { sweep, byCount, answer, countText } from '../src/param/sweep.js';
+import { sweep, byCount, answer, countText, ordered, rangeText, kTerm } from '../src/param/sweep.js';
 import { nice, snap } from '../src/param/nice.js';
 import { compileAny, solveAny } from '../src/param/system.js';
 
@@ -179,6 +179,10 @@ const SYSTEMS = [
   // совокупность y = x или y = x²: при малых a три корня в одной клетке сетки
   ['(y - x)(y - x^2) = 0\ny = a', '', 3, 'a ∈ (0; 1) ∪ (1; +∞)'],
   ['(y - x)(y - x^2) = 0\ny = a', '', 1, 'a ∈ (−∞; 0]'],
+  // параболы y = x² − 2x и y = 4 − x² и прямая через (4; 0): четыре касания и две точки пересечения парабол.
+  // При больших |a| корни x ~ ±a, слагаемые ~a⁴, и у корня разность «шумит» сильнее 10⁻⁶ — это не полюс
+  ['y^2 + 2(x - 2)y + (x^2 - 4)(2x - x^2) = 0\ny = a(x - 4)', '', 3, 'a ∈ {−8 − 4√3} ∪ {−8 + 4√3} ∪ {−3/5} ∪ {0} ∪ {6 − 4√2} ∪ {6 + 4√2}'],
+  ['y^2 + 2(x - 2)y + (x^2 - 4)(2x - x^2) = 0\ny = a(x - 4)', '', 4, 'a ∈ (−∞; −8 − 4√3) ∪ (−8 + 4√3; −3/5) ∪ (−3/5; 0) ∪ (0; 6 − 4√2) ∪ (6 + 4√2; +∞)'],
 ];
 
 for (const [eq, cons, n, want] of SYSTEMS) {
@@ -206,4 +210,82 @@ test('линии рисуются графиками функций, где ур
   const eye = compileAny('y = 1 - |x - a|\n|y| + x^2 - 2x = 0').forms[1].fns;
   assert.deepEqual(eye.map((f) => f(1, 0)), [1, -1]);
   assert.ok(Number.isNaN(eye[0](3, 0)));  // вне «глаза» линии нет
+});
+
+// критическое a иррационально и найдено делением лишь до 10⁻¹¹: сливающиеся корни в нём — один корень
+test('приближённая критическая точка: касание считается одним корнем', () => {
+  const r = sweep(compileAny('x^2 = a^3 - 3', ''));
+  assert.deepEqual(byCount(r.segments).map((b) => b.text), ['a ∈ (−∞; 1,4422)', 'a ∈ {1,4422}', 'a ∈ (1,4422; +∞)']);
+  const s = sweep(compileAny('x^2 + y^2 = 1\ny = a^3 - 2', ''));
+  assert.equal(answer(s.segments, (n) => n === 1).text, 'a ∈ {1} ∪ {1,4422}');
+});
+
+test('разбору не хватило вычислений — sweep сообщает partial (интерфейс тогда предупреждает)', () => {
+  const P = compileProblem('x^2 = sin(a^3)');
+  assert.equal(sweep(P, { budget: 200 }).partial, true);
+  assert.equal(sweep(compileProblem('x^2 = a')).partial, false);
+});
+
+// ─────────────── периодические по a: ответ с k ∈ ℤ ───────────────
+
+test('период по a: только sin, cos, tg, ctg от c·a + …', () => {
+  const T = (eq, cons = '') => compileAny(eq, cons).period?.T;
+  assert.ok(Math.abs(T('x^2 = sin(20a)') - Math.PI / 10) < 1e-12);
+  assert.ok(Math.abs(T('tg(a) x = 1') - Math.PI) < 1e-12);
+  assert.ok(Math.abs(T('x = sin(a) + cos(2a/3)') - 6 * Math.PI) < 1e-12);
+  assert.ok(Math.abs(T('x^2+y^2=1\ny = sin(a)') - 2 * Math.PI) < 1e-12);
+  assert.equal(T('x = sin(pi a)'), 2);
+  for (const eq of ['sin(a x) = 1', 'x^2 = sin(a) + a', 'x = sin(a) + sin(pi a)', 'x^2 = a']) assert.equal(T(eq), undefined, eq);
+  assert.equal(aPeriod([parseEquation('x = sin(a)').left]), null); // в левой части a нет — периода нет
+});
+
+test('kTerm: период → слагаемое с k', () => {
+  assert.equal(kTerm('π/10'), 'πk/10');
+  assert.equal(kTerm('2π'), '2πk');
+  assert.equal(kTerm('π'), 'πk');
+  assert.equal(kTerm('1'), 'k');
+  assert.equal(kTerm('2'), '2k');
+  assert.equal(kTerm('1/2'), 'k/2');
+  assert.equal(kTerm('2π/3'), '2πk/3');
+});
+
+// ответы выведены вручную: x² = sin 20a — два корня при sin 20a > 0, один при sin 20a = 0, ни одного при < 0
+const PERIODIC = [
+  ['x^2 = sin(20a)', '', {
+    0: 'a ∈ (−π/20 + πk/10; πk/10), k ∈ ℤ', 1: 'a = πk/20, k ∈ ℤ', 2: 'a ∈ (πk/10; π/20 + πk/10), k ∈ ℤ',
+  }],
+  // sin x = sin a на [0; π]: при sin a ∈ [0; 1) два корня (x = a и π − a, при sin a = 0 — концы 0 и π), при sin a = 1 — один
+  ['sin(x) = sin(a)', '0 <= x <= pi', {
+    0: 'a ∈ (−π + 2πk; 2πk), k ∈ ℤ', 1: 'a = π/2 + 2πk, k ∈ ℤ', 2: 'a ∈ [2πk; π/2 + 2πk) ∪ (π/2 + 2πk; π + 2πk], k ∈ ℤ',
+  }],
+  // tg a · x = 1: корня нет при tg a = 0 и там, где tg не определён
+  ['tg(a) x = 1', '', { 0: 'a = πk/2, k ∈ ℤ', 1: 'a ≠ πk/2, k ∈ ℤ' }],
+  ['x^2 = cos(a)', '', { 0: 'a ∈ (π/2 + 2πk; 3π/2 + 2πk), k ∈ ℤ', 1: 'a = π/2 + πk, k ∈ ℤ', 2: 'a ∈ (−π/2 + 2πk; π/2 + 2πk), k ∈ ℤ' }],
+  // окружность и горизонтальная прямая y = sin a: касание при sin a = ±1
+  ['x^2 + y^2 = 1\ny = sin(a)', '', { 1: 'a = π/2 + πk, k ∈ ℤ', 2: 'a ≠ π/2 + πk, k ∈ ℤ' }],
+  // период π/500: точки узнаются как доли периода, а не через nice (там знаменатели до 60)
+  ['x^2 + 1 = cos(1000a)', '', { 0: 'a ≠ πk/500, k ∈ ℤ', 1: 'a = πk/500, k ∈ ℤ' }],
+  // arctg(17/12) = 0,9561334 и arccos(43/45) = 0,299258 близки к 7π/23 и 2π/21 — не должны за них сойти;
+  // при a = −π/2 + πk tg не определён — корней нет, конец входит
+  ['x^2 = tg(a) - 17/12', '', {
+    0: 'a ∈ [−π/2 + πk; 0,9561 + πk), k ∈ ℤ', 1: 'a = 0,9561 + πk, k ∈ ℤ', 2: 'a ∈ (0,9561 + πk; π/2 + πk), k ∈ ℤ',
+  }],
+  ['x^2 = cos(a) - 43/45', '', {
+    0: 'a ∈ (0,2993 + 2πk; 5,9839 + 2πk), k ∈ ℤ', 1: 'a ∈ {0,2993 + 2πk} ∪ {5,9839 + 2πk}, k ∈ ℤ', 2: 'a ∈ (−0,2993 + 2πk; 0,2993 + 2πk), k ∈ ℤ',
+  }],
+];
+
+for (const [eq, cons, want] of PERIODIC) {
+  test(`периодическая: ${eq.replace(/\n/g, '; ')}${cons ? `, ${cons}` : ''}`, () => {
+    const r = sweep(compileAny(eq, cons));
+    assert.equal(r.partial, false);
+    assert.deepEqual(Object.fromEntries(byCount(r.segments, r.period).map((b) => [b.count, b.text])), want);
+  });
+}
+
+test('периодический разбор: один период, концы с k', () => {
+  const r = sweep(compileAny('x^2 = cos(a)', ''));
+  assert.deepEqual(ordered(r.segments, r.period).map(rangeText), [
+    '−π/2 + 2πk < a < π/2 + 2πk', 'a = π/2 + 2πk', 'π/2 + 2πk < a < 3π/2 + 2πk', 'a = 3π/2 + 2πk',
+  ]);
 });

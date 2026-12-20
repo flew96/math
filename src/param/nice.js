@@ -59,10 +59,10 @@ export function nice(v, eps = 1e-9) {
       }
     }
   }
-  // кратные π
-  for (let q = 1; q <= 12; q++) {
+  // кратные π: в периодических задачах знаменатели бывают и больше 12 (sin 20a → 3π/20)
+  for (let q = 1; q <= 60; q++) {
     const p = Math.round(v * q / Math.PI);
-    if (p !== 0 && Math.abs(p) <= 48 && close(v, p * Math.PI / q, eps)) {
+    if (p !== 0 && Math.abs(p) <= 8 * q + 40 && close(v, p * Math.PI / q, eps)) {
       const g = gcd(p, q), pp = p / g, qq = q / g;
       return { text: qq === 1 ? coef(pp, 'π') : `${coef(pp, 'π')}/${qq}`, exact: true, value: p * Math.PI / q };
     }
@@ -93,7 +93,7 @@ export function approx(v, digits = 4) {
 /**
  * Критическое значение параметра, найденное делением пополам: обычно до 10⁻¹¹, но там, где корни
  * расходятся медленно, — лишь до 10⁻⁶. Сначала ищем точное число строго, потом — среди простых
- * (целые, дроби со знаменателем до 12, s√n/q с небольшими s, n, q) с допуском 2·10⁻⁶.
+ * (целые, дроби со знаменателем до 12, s√n/q с небольшими s, n, q, pπ/q) с допуском 2·10⁻⁶.
  */
 export function snap(v) {
   const strict = nice(v, 1e-8);
@@ -112,6 +112,11 @@ export function snap(v) {
         }
       }
     }
+  }
+  // кратные π (касание при a = π/2 в sin x = sin a)
+  for (let q = 1; q <= 12; q++) {
+    const p = Math.round(v * q / Math.PI), w = p * Math.PI / q;
+    if (p !== 0 && Math.abs(p) <= 48 && close(v, w, eps)) return nice(w);
   }
   return strict;
 }

@@ -30,7 +30,7 @@ export function xGrid(lo = -Infinity, hi = Infinity) {
 export const X = xGrid();
 
 /** Деление пополам при смене знака; null — если это не корень, а разрыв (полюс, скачок) */
-function bisect(f, tolNow, lo, hi, flo) {
+function bisect(f, errNow, lo, hi, flo) {
   let fhi = NaN;
   for (let k = 0; k < 200; k++) {
     const mid = (lo + hi) / 2;
@@ -43,7 +43,7 @@ function bisect(f, tolNow, lo, hi, flo) {
   const r = Number.isNaN(fhi) || Math.abs(flo) <= Math.abs(fhi) ? lo : hi;
   const v = f(r);
   // у корня |f| у соседних чисел double ничтожно мал; у полюса или скачка — нет
-  return Math.abs(v) <= Math.max(1e-6, 1e3 * tolNow()) ? r : null;
+  return Math.abs(v) <= Math.max(1e-6, 1e3 * errNow()) ? r : null;
 }
 
 /** Минимум h на [lo; hi] золотым сечением → [x, h(x)]; NaN считаем +∞ */
@@ -98,11 +98,12 @@ function sample(f, base, tolNow, magNow) {
 
 /**
  * Нули функции f на сетке xs.
- * f(x) — значение или NaN вне области; tolNow() — допуск «это ноль» для последней вычисленной точки.
+ * f(x) — значение или NaN вне области; tolNow() — допуск «это ноль» для последней вычисленной точки;
+ * errNow() — допуск на ошибку округления там же: им отличаем корень при смене знака от полюса.
  * extra — дополнительные точки-кандидаты (границы области), check(x) — проверка корня в самой точке.
  * → { roots, inf: [[x1, x2]…] — отрезки, где f ≡ 0, near — насколько близко к нулю подходят «почти касания» }
  */
-export function zerosOf(f, base, { tolNow = () => TOUCH, magNow = () => 1, extra = [], check = null } = {}) {
+export function zerosOf(f, base, { tolNow = () => TOUCH, errNow = tolNow, magNow = () => 1, extra = [], check = null } = {}) {
   const [xs, v, , mg] = sample(f, base, tolNow, magNow);
   const n = xs.length;
   const cand = [], inf = [];
@@ -130,7 +131,7 @@ export function zerosOf(f, base, { tolNow = () => TOUCH, magNow = () => 1, extra
     const p = v[i], q = v[i + 1];
     if (Number.isNaN(p) || Number.isNaN(q) || p === 0 || q === 0 || inRun[i] || inRun[i + 1]) continue;
     if ((p > 0) !== (q > 0)) {
-      const r = bisect(f, tolNow, xs[i], xs[i + 1], p);
+      const r = bisect(f, errNow, xs[i], xs[i + 1], p);
       if (r !== null) cand.push(r);
     }
   }
@@ -145,7 +146,7 @@ export function zerosOf(f, base, { tolNow = () => TOUCH, magNow = () => 1, extra
       const [xm, hm] = golden((x) => s * f(x), lo, hi, xs[j], s * v[j]);
       f(xm);
       if (hm < -ROUND * tolNow() / TOUCH) {
-        const r = bisect(f, tolNow, Math.min(xs[j], xm), Math.max(xs[j], xm), xs[j] < xm ? v[j] : f(xm));
+        const r = bisect(f, errNow, Math.min(xs[j], xm), Math.max(xs[j], xm), xs[j] < xm ? v[j] : f(xm));
         if (r !== null) cand.push(r);
       }
     }
@@ -164,7 +165,7 @@ export function zerosOf(f, base, { tolNow = () => TOUCH, magNow = () => 1, extra
     const tol = tolNow();
     // минимум другого знака — два корня (если они ближе SAME, ниже склеятся в один); почти ноль — касание
     if (hm < -ROUND * tol / TOUCH) {
-      const r1 = bisect(f, tolNow, xs[i - 1], xm, p), r2 = bisect(f, tolNow, xm, xs[i + 1], f(xm));
+      const r1 = bisect(f, errNow, xs[i - 1], xm, p), r2 = bisect(f, errNow, xm, xs[i + 1], f(xm));
       if (r1 !== null) cand.push(r1);
       if (r2 !== null) cand.push(r2);
     } else if (hm <= tol) cand.push(xm);
@@ -184,7 +185,7 @@ export function zerosOf(f, base, { tolNow = () => TOUCH, magNow = () => 1, extra
     const [xm, hm] = golden((x) => s * f(x), lo, hi, s * p < s * q ? lo : hi, Math.min(s * p, s * q));
     f(xm);
     if (hm < -ROUND * tolNow() / TOUCH) {
-      const r1 = bisect(f, tolNow, lo, xm, p), r2 = bisect(f, tolNow, xm, hi, f(xm));
+      const r1 = bisect(f, errNow, lo, xm, p), r2 = bisect(f, errNow, xm, hi, f(xm));
       if (r1 !== null) cand.push(r1);
       if (r2 !== null) cand.push(r2);
     } else if (hm <= tolNow() && xm > lo && xm < hi) cand.push(xm);
@@ -214,17 +215,21 @@ export function zerosOf(f, base, { tolNow = () => TOUCH, magNow = () => 1, extra
 
 /**
  * Разность частей уравнения при данном a: g(x) = L − R там, где выполнены ограничения, иначе NaN.
- * t — допуск на границе области (0 — строго). После вызова g.scale — величина частей для допуска.
+ * t — допуск на границе области (0 — строго). После вызова g.scale — величина частей для допуска,
+ * g.err — величина слагаемых: от неё ошибка округления, с ней проверяем, корень ли это.
  */
 export function gAt(P, a, t = 0) {
   const g = (x) => {
-    if (!P.ok(x, a, t)) { g.scale = 1; g.mag = 0; return NaN; }
+    if (!P.ok(x, a, t)) { g.scale = 1; g.mag = 0; g.err = 1; return NaN; }
     const l = P.L(x, a, t), r = P.R(x, a, t);
     g.mag = Math.abs(l) + Math.abs(r);
     g.scale = 1 + g.mag;
+    // у корня l − r почти ноль, но ошибка округления — от величины слагаемых, а не от l и r
+    const m = P.M ? P.M(x, a, t) : NaN;
+    g.err = Number.isFinite(m) && m > g.mag ? 1 + m : g.scale;
     return l - r;
   };
-  g.scale = 1; g.mag = 0;
+  g.scale = 1; g.mag = 0; g.err = 1;
   return g;
 }
 
@@ -245,13 +250,13 @@ function specialPoints(fns, a, xs) {
  */
 export function solveAt(P, a, xs = X, touch = TOUCH) {
   const g = gAt(P, a, 0), gt = gAt(P, a, 1e-9);
-  const tolNow = () => touch * g.scale, magNow = () => g.mag;
+  const tolNow = () => touch * g.scale, errNow = () => TOUCH * g.err, magNow = () => g.mag;
   const extra = specialPoints(P.bounds, a, xs);
   const check = (x) => {
     const y = gt(x);
-    return !Number.isNaN(y) && Math.abs(y) <= Math.max(1e-6, 1e3 * TOUCH * gt.scale);
+    return !Number.isNaN(y) && Math.abs(y) <= Math.max(1e-6, 1e3 * TOUCH * gt.err);
   };
-  const z = zerosOf(g, xs, { tolNow, magNow, extra, check });
+  const z = zerosOf(g, xs, { tolNow, errNow, magNow, extra, check });
   const many = z.roots.length > MANY;
   return { a, count: z.inf.length || many ? Infinity : z.roots.length, roots: z.roots, inf: z.inf, many, near: z.near, extra };
 }

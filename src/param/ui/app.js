@@ -2,7 +2,7 @@
 // двигаешь a, смотришь, где их число меняется, и получаешь ответ на вопрос задачи в виде ответа ЕГЭ.
 import { evalConst, equationHtml, constraintHtml } from '../expr.js';
 import { compileAny, solveAny } from '../system.js';
-import { countText, countWord, answer, ordered, rangeText } from '../sweep.js';
+import { countText, countWord, answer, ordered, rangeText, tile, snapIn } from '../sweep.js';
 import { nice, approx } from '../nice.js';
 import { Plot, countVar, countAt } from './plot.js';
 import { sweepInBackground, planeInBackground } from './bg.js';
@@ -20,6 +20,8 @@ const st = {
   mode: 'y', q: { ...EXAMPLES[0].q }, task: EXAMPLES[0].text,
 };
 let P = null, now = null, segments = null, sweeping = false;
+let period = null; // { T, text } — задача периодична по a, segments — один период
+let partial = false; // разбору не хватило вычислений (sweep: budget) — ответ может быть неточным
 let showCase = false; // только что выбрали пример: когда разбор готов, поставить a, при котором выполнено условие
 const sys = () => !!P?.system;
 
@@ -157,12 +159,14 @@ async function runSweep() {
   sweeping = false;
   renderProgress(1);
   segments = r.segments;
-  plot.setSegments(segments);
+  period = r.period || null;
+  partial = !!r.partial;
+  plot.setSegments(segments, period);
   if (showCase) {
     showCase = false;
-    const rows = ordered(segments).filter((row) => PRED[st.q.op](Number(st.q.n) || 0)(row.count));
+    const rows = ordered(segments, period).filter((row) => PRED[st.q.op](Number(st.q.n) || 0)(row.count));
     const row = rows.find((x) => !x.single && Number.isFinite(x.lo) && Number.isFinite(x.hi)) || rows[0];
-    if (row) setA(row.pick, row.single ? row.loText : null);
+    if (row) setA(row.pick, row.single ? row.atText : null);
     plot.fitAll(); plot.draw(); requestPlane();
   }
   // теперь известны особые a — окно плоскости (x; a) можно подогнать под них
@@ -262,8 +266,8 @@ function renderBreakdown() {
   const ol = $('#breakdown');
   if (!P) { ol.innerHTML = ''; return; }
   if (!segments) { ol.innerHTML = '<li class="wait">Перебираю значения a…</li>'; return; }
-  const rows = ordered(segments);
-  const cur = countAt(segments, st.a);
+  const rows = ordered(segments, period);
+  const cur = countAt(segments, st.a, period);
   ol.innerHTML = rows.map((r, i) => {
     const on = inside(r, st.a) && cur === r.count;
     return `<li><button data-row="${i}" class="${on ? 'on' : ''}" style="--k: var(${countVar(r.count)})" title="Поставить a из этого промежутка">`
@@ -271,13 +275,17 @@ function renderBreakdown() {
   }).join('');
   ol.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
     const r = rows[+b.dataset.row];
-    setA(r.pick, r.single ? r.loText : null);
+    setA(r.pick, r.single ? r.atText : null);
     if (plot.mode === 'xa') { const py = plot.sy(r.pick); if (py < 0 || py > plot.H) { plot.fit('xa'); plot.draw(); requestPlane(); } }
   }));
   renderAnswer();
 }
-const inside = (r, a) => (r.single ? Math.abs(r.lo - a) <= 1e-9 * (1 + Math.abs(a))
-  : (a > r.lo || (r.loIn && a >= r.lo)) && (a < r.hi || (r.hiIn && a <= r.hi)));
+const inside = (r, a0) => {
+  // строка периодического разбора — один представитель; a переносим к нему на целое число периодов
+  const a = period ? a0 - period.T * Math.round((a0 - r.pick) / period.T) : a0;
+  return r.single ? Math.abs(r.lo - a) <= 1e-9 * (1 + Math.abs(a))
+    : (a > r.lo || (r.loIn && a >= r.lo)) && (a < r.hi || (r.hiIn && a <= r.hi));
+};
 
 /** Полоса значений a: цвет — число корней; точки — особые значения; треугольник — текущее a */
 function renderStrip() {
@@ -285,18 +293,28 @@ function renderStrip() {
   if (!segments) { el.innerHTML = ''; return; }
   const W = 320, lo = st.amin, hi = st.amax, X = (a) => 8 + (a - lo) / (hi - lo) * (W - 16);
   let svg = '';
-  for (const s of segments) {
+  // период мал по сравнению с полосой (cos 1000a) — точек не рисуем, цвет — по числу корней в каждом пикселе
+  const segs = tile(segments, period, lo, hi) || [];
+  if (period && !segs.length) {
+    for (let px = 8; px < W - 8; px++) {
+      const n = countAt(segments, lo + (px - 8) / (W - 16) * (hi - lo), period);
+      if (n !== null) svg += `<rect x="${px}" y="14" width="1" height="10" style="fill: var(${countVar(n)}); fill-opacity: ${n === 0 ? 0.3 : 0.8}"/>`;
+    }
+  }
+  for (const s of segs) {
     if ('at' in s) continue;
     const p = Math.max(lo, s.lo), q = Math.min(hi, s.hi);
     if (q <= p) continue;
     svg += `<rect x="${X(p)}" y="14" width="${X(q) - X(p)}" height="10" rx="2" style="fill: var(${countVar(s.count)}); fill-opacity: ${s.count === 0 ? 0.3 : 0.8}"/>`;
   }
-  let lastX = -Infinity;
-  for (const s of segments) {
+  let lastX = -Infinity, lastW = 0;
+  for (const s of segs) {
     if (!('at' in s) || s.at < lo || s.at > hi) continue;
     const x = X(s.at);
     svg += `<circle cx="${x}" cy="19" r="4.5" style="fill: var(${countVar(s.count)}); stroke: var(--card); stroke-width: 2"/>`;
-    if (x - lastX > 34) { svg += `<text x="${x}" y="40">${esc(s.text)}</text>`; lastX = x; }
+    // подписи по центру точки: следующая — если не налезает на предыдущую (−63π/20 шире, чем 1/4)
+    const t = s.text ?? snapIn(s.at, period).text, w = Math.max(34, t.length * 6.5);
+    if (x - lastX > (w + lastW) / 2 + 4) { svg += `<text x="${x}" y="40">${esc(t)}</text>`; lastX = x; lastW = w; }
   }
   const xa = X(Math.min(hi, Math.max(lo, st.a)));
   svg += `<path d="M${xa} 12 l-5 -8 h10 z" class="cur"/>`;
@@ -319,9 +337,10 @@ function renderAnswer() {
   $('#q-n').hidden = op === 'none' || op === 'inf';
   $('#q-word').textContent = op === 'none' || op === 'inf' ? '' : countWord(Number(n) || 0, sys());
   const out = $('#q-answer');
+  $('#q-partial').hidden = !(P && segments && partial);
   if (!P) { out.textContent = ''; return; }
   if (!segments) { out.innerHTML = '<span class="wait">считаю…</span>'; return; }
-  out.innerHTML = `<b>${esc(answer(segments, PRED[op](Number(n) || 0)).text)}</b>`;
+  out.innerHTML = `<b>${esc(answer(segments, PRED[op](Number(n) || 0), period).text)}</b>`;
 }
 
 function renderAll() { renderNow(); renderBreakdown(); renderStrip(); renderAnswer(); renderMode(); }
