@@ -1,0 +1,52 @@
+/* Главная страница «Тетради»: лист в клетку и разделы-карточки */
+
+body.home {
+  display: block; min-height: 100%;
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.homewrap { max-width: 920px; margin: 0 auto; padding: 72px 24px 40px; display: flex; flex-direction: column; gap: 40px; }
+
+.hero { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 16px; align-items: center; }
+.hero-logo { grid-row: 1; color: var(--ink); }
+.hero h1 { font: 600 32px/40px var(--ui); letter-spacing: -0.01em; }
+.hero p { grid-column: 1 / -1; margin-top: 16px; max-width: 600px; font-size: 17px; line-height: 26px; color: var(--ink-2); }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.tool {
+  display: flex; flex-direction: column; gap: 16px; padding: 20px; border-radius: 16px; text-decoration: none; color: var(--ink);
+  background: var(--card); border: 1px solid var(--line); box-shadow: 0 1px 2px rgb(0 0 0 / .04);
+  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease), transform 160ms var(--ease);
+}
+.tool:hover { border-color: color-mix(in srgb, var(--accent) 35%, transparent); box-shadow: var(--shadow); transform: translateY(-2px); }
+.tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tool .num { font-size: 12px; line-height: 16px; color: var(--accent); font-weight: 500; }
+.tool h2 { font: 600 20px/28px var(--ui); margin: 2px 0 6px; }
+.tool p { font-size: 14px; line-height: 21px; color: var(--ink-2); }
+.tool i { font-family: var(--math); }
+
+.art {
+  width: 100%; height: 150px; border-radius: 10px; background-color: var(--paper);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 12px 12px; fill: none; stroke-linecap: round; stroke-linejoin: round;
+}
+.art .edge { stroke: var(--ink); stroke-width: 1.6; }
+.art .hid { stroke: var(--ink); stroke-width: 1.1; stroke-dasharray: 5 4; opacity: .5; }
+.art .sec { fill: var(--c0); fill-opacity: .2; stroke: var(--c0); stroke-width: 2; }
+.art .pt { fill: var(--c0); stroke: var(--paper); stroke-width: 1.5; }
+.art .axis { stroke: var(--ink-2); stroke-width: 1.2; }
+.art .curve { stroke: var(--ink); stroke-width: 2; }
+.art .lvl { stroke: var(--accent); stroke-width: 2; }
+.art .lvl.dim { stroke-dasharray: 4 4; stroke-width: 1.2; opacity: .6; }
+.tool:nth-child(2) .art .pt { fill: var(--accent); }
+
+.homefoot { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.homefoot span { margin-right: auto; }
+.homefoot a { color: var(--ink-2); }
+.homefoot a:hover { color: var(--accent); }
+
+@media (max-width: 600px) {
+  .homewrap { padding-top: 40px; gap: 28px; }
+  .hero h1 { font-size: 28px; }
+  .hero p { font-size: 16px; line-height: 24px; }
+}

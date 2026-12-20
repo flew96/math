@@ -1,0 +1,470 @@
+// Формулы с переменной x и параметром a: разбор текста, запись «как в тетради» и быстрая функция для счёта.
+//
+// Понимает то, что пишут в задачах ЕГЭ: 2x, (x-1)(x+2), x², |x - a|, √(x+3), sqrt x, log_2(x), log_(a)(x),
+// log(2, x), ln, lg, sin²x, tg, ctg, arcsin…, e, π, min, max. Русские «а» и «х» тоже понимаются.
+// Область определения считается точно так, как в школе: корень — из неотрицательного, логарифм — из
+// положительного, знаменатель не ноль. Для этого функция принимает третий аргумент t — допуск на границе.
+
+const FUNCS = {
+  sqrt: 1, abs: 1, sin: 1, cos: 1, tg: 1, tan: 1, ctg: 1, cot: 1, arcsin: 1, arccos: 1, arctg: 1, arctan: 1,
+  arcctg: 1, ln: 1, lg: 1, log: 0, exp: 1, sgn: 1, sign: 1, min: 2, max: 2, cbrt: 1,
+};
+const ALIAS = { tan: 'tg', cot: 'ctg', arctan: 'arctg', sign: 'sgn' };
+const NAMES = [...Object.keys(FUNCS), 'pi'].sort((p, q) => q.length - p.length);
+const SUP = { '²': '2', '³': '3', '⁴': '4' };
+const CMP = { '<': '<', '>': '>', '<=': '<=', '>=': '>=', '≤': '<=', '≥': '>=', '!=': '!=', '≠': '!=', '=': '=' };
+
+export class ExprError extends Error {
+  constructor(msg, at) { super(msg); this.at = at; }
+}
+
+// ─────────────────────────────── лексемы ───────────────────────────────
+
+function tokenize(src) {
+  const out = [];
+  const s = src.replace(/[а]/g, 'a').replace(/[х]/g, 'x').replace(/[−–—]/g, '-').replace(/[·×∙⋅]/g, '*').replace(/÷/g, '/');
+  let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (/\s/.test(c)) { i++; continue; }
+    const at = i;
+    // число: 2, 0.5, 0,5 (запятая — только между цифрами без пробела), .5
+    let m = /^(\d+(?:[.,]\d+)?|\.\d+)/.exec(s.slice(i));
+    if (m) {
+      // «max(1,2)»: запятая между цифрами внутри функции двух аргументов — разделитель, а не дробь
+      let raw = m[1];
+      if (raw.includes(',') && insideTwoArg(out)) raw = raw.slice(0, raw.indexOf(','));
+      out.push({ t: 'num', v: Number(raw.replace(',', '.')), at });
+      i += raw.length;
+      continue;
+    }
+    if (SUP[c]) { out.push({ t: '^', at }, { t: 'num', v: Number(SUP[c]), at }); i++; continue; }
+    if (c === 'π') { out.push({ t: 'const', v: 'pi', at }); i++; continue; }
+    if (c === '√') { out.push({ t: 'func', v: 'sqrt', at }); i++; continue; }
+    if (/[a-z]/i.test(c)) {
+      const rest = s.slice(i).toLowerCase();
+      const name = NAMES.find((n) => rest.startsWith(n));
+      if (name) {
+        const f = ALIAS[name] || name;
+        out.push(name === 'pi' ? { t: 'const', v: 'pi', at } : { t: 'func', v: f, at });
+        i += name.length;
+        continue;
+      }
+      const ch = c.toLowerCase();
+      if (ch === 'x' || ch === 'a') out.push({ t: 'var', v: ch, at });
+      else if (ch === 'e') out.push({ t: 'const', v: 'e', at });
+      else throw new ExprError(`Непонятная буква «${c}»: переменная — x, параметр — a`, at);
+      i++;
+      continue;
+    }
+    m = /^(<=|>=|!=|[<>≤≥≠=])/.exec(s.slice(i));
+    if (m) { out.push({ t: 'cmp', v: CMP[m[1]], at }); i += m[1].length; continue; }
+    if ('+-*/:^()|,;_{}[]'.includes(c)) {
+      const t = c === ':' ? '/' : c === '[' ? '(' : c === ']' ? ')' : c;
+      out.push({ t, at });
+      i++;
+      continue;
+    }
+    throw new ExprError(`Непонятный знак «${c}»`, at);
+  }
+  out.push({ t: 'end', at: s.length });
+  return out;
+}
+
+/** Последняя незакрытая скобка открыта после min, max или log? */
+function insideTwoArg(toks) {
+  let depth = 0;
+  for (let k = toks.length - 1; k >= 0; k--) {
+    if (toks[k].t === ')') depth++;
+    else if (toks[k].t === '(') {
+      if (depth === 0) return toks[k - 1]?.t === 'func' && ['min', 'max', 'log'].includes(toks[k - 1].v);
+      depth--;
+    }
+  }
+  return false;
+}
+
+// ─────────────────────────────── разбор ───────────────────────────────
+// Узлы: {k:'num', v} {k:'var', v:'x'|'a'} {k:'const', v:'pi'|'e'} {k:'neg', a} {k:'+'|'-'|'*'|'/'|'^', a, b}
+// {k:'fn', f, args:[…]}  {k:'abs', a}
+
+class Parser {
+  constructor(src) { this.toks = tokenize(src); this.i = 0; this.absDepth = 0; }
+  get peek() { return this.toks[this.i]; }
+  next() { return this.toks[this.i++]; }
+  expect(t, msg) {
+    if (this.peek.t !== t) throw new ExprError(msg, this.peek.at);
+    return this.next();
+  }
+
+  expr() {
+    let left = this.term();
+    while (this.peek.t === '+' || this.peek.t === '-') {
+      const op = this.next().t;
+      left = { k: op, a: left, b: this.term() };
+    }
+    return left;
+  }
+
+  /** Может ли здесь начаться множитель — для умножения без знака: 2x, x(x+1), (x-1)(x+2), 3√x */
+  startsFactor() {
+    const t = this.peek.t;
+    if (t === 'num' || t === 'var' || t === 'const' || t === 'func' || t === '(' || t === '{') return true;
+    // «|» после множителя внутри модуля закрывает его, снаружи — открывает новый: |x||x-1|
+    return t === '|' && this.absDepth === 0;
+  }
+
+  term() {
+    let left = this.unary();
+    for (;;) {
+      if (this.peek.t === '*' || this.peek.t === '/') {
+        const op = this.next().t;
+        left = { k: op, a: left, b: this.unary() };
+      } else if (this.startsFactor()) {
+        left = { k: '*', a: left, b: this.power() };
+      } else return left;
+    }
+  }
+
+  unary() {
+    if (this.peek.t === '-') { this.next(); return { k: 'neg', a: this.unary() }; }
+    if (this.peek.t === '+') { this.next(); return this.unary(); }
+    return this.power();
+  }
+
+  power() {
+    const base = this.primary();
+    if (this.peek.t === '^') { this.next(); return { k: '^', a: base, b: this.unary() }; }
+    return base;
+  }
+
+  primary() {
+    const tok = this.peek;
+    switch (tok.t) {
+      case 'num': this.next(); return { k: 'num', v: tok.v };
+      case 'var': this.next(); return { k: 'var', v: tok.v };
+      case 'const': this.next(); return { k: 'const', v: tok.v };
+      case '(': case '{': {
+        this.next();
+        const e = this.expr();
+        this.expect(tok.t === '(' ? ')' : '}', 'Не хватает закрывающей скобки');
+        return e;
+      }
+      case '|': {
+        this.next();
+        this.absDepth++;
+        const e = this.expr();
+        this.absDepth--;
+        this.expect('|', 'Не хватает закрывающей черты модуля «|»');
+        return { k: 'abs', a: e };
+      }
+      case 'func': return this.call();
+      case 'end': throw new ExprError('Формула оборвалась — чего-то не хватает в конце', tok.at);
+      default: throw new ExprError(`Неожиданный знак «${tok.t}»`, tok.at);
+    }
+  }
+
+  /** sin x, sin(x), sin²x, sin^2(x), √x, log_2(x), log_(a+1) x, log(2, x), max(x, a) */
+  call() {
+    const tok = this.next();
+    let f = tok.v, base = null, pow = null;
+    if (f === 'log' && this.peek.t === '_') {
+      this.next();
+      base = this.peek.t === 'num' ? { k: 'num', v: this.next().v } : this.primary();
+    }
+    if (this.peek.t === '^' && f !== 'sqrt') { this.next(); pow = this.primary(); }
+    let args;
+    if (this.peek.t === '(') {
+      this.next();
+      args = [this.expr()];
+      while (this.peek.t === ',' || this.peek.t === ';') { this.next(); args.push(this.expr()); }
+      this.expect(')', 'Не хватает закрывающей скобки после аргументов функции');
+    } else {
+      if (!this.startsFactor() && this.peek.t !== '|') throw new ExprError(`После ${f} нужен аргумент`, this.peek.at);
+      args = [this.power()];
+    }
+    let node;
+    if (f === 'log') {
+      if (base) {
+        if (args.length !== 1) throw new ExprError('log_b(x) — один аргумент после основания', tok.at);
+        node = { k: 'fn', f: 'log', args: [base, args[0]] };
+      } else if (args.length === 2) node = { k: 'fn', f: 'log', args };
+      else throw new ExprError('У логарифма нужно основание: log_2(x) или log(2, x); натуральный — ln x, десятичный — lg x', tok.at);
+    } else {
+      const want = FUNCS[f];
+      if (args.length !== want) throw new ExprError(`У ${f} ${want === 1 ? 'один аргумент' : 'два аргумента'}`, tok.at);
+      node = { k: 'fn', f, args };
+    }
+    return pow ? { k: '^', a: node, b: pow } : node;
+  }
+}
+
+/** Выражение без знаков сравнения */
+export function parseExpr(src) {
+  const p = new Parser(src);
+  const e = p.expr();
+  if (p.peek.t !== 'end') throw new ExprError(p.peek.t === 'cmp' ? 'Здесь не нужен знак сравнения' : `Лишнее в конце: «${src.slice(p.peek.at)}»`, p.peek.at);
+  return e;
+}
+
+/** Число, записанное формулой без x и a: «2√2», «1/4», «-π/3» → значение */
+export function evalConst(src) {
+  const e = parseExpr(src);
+  if (uses(e, 'x') || uses(e, 'a')) throw new ExprError('Здесь нужно число, без x и a', 0);
+  const v = build(js(e))(0, 0, 0);
+  if (!Number.isFinite(v)) throw new ExprError('Это выражение не имеет значения', 0);
+  return v;
+}
+
+/** Уравнение «левая = правая» или просто выражение (тогда «= 0») → { left, right } */
+export function parseEquation(src) {
+  if (!src.trim()) throw new ExprError('Впишите уравнение, например |x² − 4x| = a', 0);
+  const p = new Parser(src);
+  const left = p.expr();
+  let right = { k: 'num', v: 0 };
+  if (p.peek.t === 'cmp') {
+    const op = p.next();
+    if (op.v !== '=') throw new ExprError('Пока решаются уравнения — нужен знак «=»; ограничения на x впишите в поле ниже', op.at);
+    right = p.expr();
+  }
+  if (p.peek.t === 'cmp') throw new ExprError('Второй знак «=» лишний', p.peek.at);
+  if (p.peek.t !== 'end') throw new ExprError(`Лишнее в конце: «${src.slice(p.peek.at)}»`, p.peek.at);
+  return { left, right };
+}
+
+/** Разрезать список условий по «;», «,» (но не в 0,5 и не внутри скобок) и по слову «и» */
+function splitList(src) {
+  const parts = [];
+  let depth = 0, cur = '';
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '(' || c === '[' || c === '{') depth++;
+    if (c === ')' || c === ']' || c === '}') depth--;
+    const decimal = c === ',' && /\d/.test(src[i - 1] || '') && /\d/.test(src[i + 1] || '');
+    const word = c === 'и' && !/[а-яё]/i.test(src[i - 1] || ' ') && !/[а-яё]/i.test(src[i + 1] || ' ');
+    if (depth === 0 && ((c === ',' && !decimal) || c === ';' || word)) { parts.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  parts.push(cur);
+  return parts.map((s) => s.trim()).filter(Boolean);
+}
+
+/**
+ * Ограничения на x: «x ≥ 0», «0 ≤ x ≤ 3», «x ≠ 1», через запятую или «;» несколько.
+ * → список { a, op, b } (op: < <= > >= !=); двойное неравенство даёт два условия.
+ */
+export function parseConstraints(src) {
+  const parts = splitList(src);
+  const out = [];
+  for (const part of parts) {
+    const p = new Parser(part);
+    let left = p.expr();
+    if (p.peek.t !== 'cmp') throw new ExprError(`В ограничении «${part}» нужен знак сравнения: ≥, ≤, >, <, ≠`, 0);
+    while (p.peek.t === 'cmp') {
+      const op = p.next().v;
+      if (op === '=') throw new ExprError('В ограничениях знак «=» не нужен: впишите его в само уравнение', 0);
+      const right = p.expr();
+      out.push({ a: left, op, b: right });
+      left = right;
+    }
+    if (p.peek.t !== 'end') throw new ExprError(`Лишнее в ограничении «${part}»`, 0);
+  }
+  return out;
+}
+
+// ─────────────────────────────── вычисление ───────────────────────────────
+// Функция (x, a, t) → число или NaN вне области определения. t — допуск на границе области:
+// при t = 0 условия строгие; при t > 0 замкнутые условия (корень, arcsin, x ≥ 0) ослабляются на t,
+// а открытые (знаменатель, логарифм, x > 0) — ужесточаются на t. Так точка ровно на границе
+// (√0) считается, а «выколотая» точка (знаменатель почти ноль) — нет.
+
+const H = {
+  sqrt: (u, t) => (u >= -t ? Math.sqrt(Math.max(u, 0)) : NaN),
+  div: (u, v, t) => (Math.abs(v) > t && v !== 0 ? u / v : NaN),
+  ln: (u, t) => (u > t ? Math.log(u) : NaN),
+  log: (b, u, t) => (b > t && Math.abs(b - 1) > t && u > t ? Math.log(u) / Math.log(b) : NaN),
+  tg: (u, t) => { const c = Math.cos(u); return Math.abs(c) > Math.max(t, 1e-15) ? Math.sin(u) / c : NaN; },
+  ctg: (u, t) => { const s = Math.sin(u); return Math.abs(s) > Math.max(t, 1e-15) ? Math.cos(u) / s : NaN; },
+  asin: (u, t) => (Math.abs(u) <= 1 + t ? Math.asin(Math.max(-1, Math.min(1, u))) : NaN),
+  acos: (u, t) => (Math.abs(u) <= 1 + t ? Math.acos(Math.max(-1, Math.min(1, u))) : NaN),
+  /** Степень: целый показатель — для любого основания; дробный — для основания ≥ 0 (как в школе) */
+  pow: (u, v, t) => {
+    if (Number.isInteger(v)) return v < 0 && Math.abs(u) <= t ? NaN : u === 0 && v < 0 ? NaN : Math.pow(u, v);
+    if (u >= -t) { const b = Math.max(u, 0); return b === 0 && v <= 0 ? NaN : Math.pow(b, v); }
+    return NaN;
+  },
+  sq: (u) => u * u,
+};
+
+function js(n) {
+  switch (n.k) {
+    case 'num': return `(${n.v})`;
+    case 'var': return n.v;
+    case 'const': return n.v === 'pi' ? 'Math.PI' : 'Math.E';
+    case 'neg': return `(-${js(n.a)})`;
+    case '+': case '-': case '*': return `(${js(n.a)}${n.k}${js(n.b)})`;
+    case '/': return `H.div(${js(n.a)},${js(n.b)},t)`;
+    case '^': {
+      if (n.b.k === 'num' && n.b.v === 2) return `H.sq(${js(n.a)})`;
+      return `H.pow(${js(n.a)},${js(n.b)},t)`;
+    }
+    case 'abs': return `Math.abs(${js(n.a)})`;
+    case 'fn': {
+      const [p, q] = n.args.map(js);
+      switch (n.f) {
+        case 'sqrt': return `H.sqrt(${p},t)`;
+        case 'cbrt': return `Math.cbrt(${p})`;
+        case 'abs': return `Math.abs(${p})`;
+        case 'sin': case 'cos': case 'exp': return `Math.${n.f}(${p})`;
+        case 'tg': return `H.tg(${p},t)`;
+        case 'ctg': return `H.ctg(${p},t)`;
+        case 'arcsin': return `H.asin(${p},t)`;
+        case 'arccos': return `H.acos(${p},t)`;
+        case 'arctg': return `Math.atan(${p})`;
+        case 'arcctg': return `(Math.PI/2-Math.atan(${p}))`;
+        case 'ln': return `H.ln(${p},t)`;
+        case 'lg': return `H.log(10,${p},t)`;
+        case 'log': return `H.log(${p},${q},t)`;
+        case 'sgn': return `Math.sign(${p})`;
+        case 'min': return `Math.min(${p},${q})`;
+        case 'max': return `Math.max(${p},${q})`;
+      }
+    }
+  }
+  throw new Error('неизвестный узел ' + n.k);
+}
+
+const build = (body) => new Function('H', `return (x,a,t)=>${body};`)(H);
+
+/** Условие ограничения как выражение: истинно ⇔ значение > 0 (или ≥ 0 для нестрогих) */
+function condJs(c) {
+  const d = `(${js(c.a)}-${js(c.b)})`;
+  switch (c.op) {
+    case '>=': return `(${d}>=-t)`;
+    case '<=': return `(${d}<=t)`;
+    case '>': return `(${d}>t)`;
+    case '<': return `(${d}<-t)`;
+    case '!=': return `(Math.abs(${d})>t&&${d}!==0)`;
+  }
+}
+
+/**
+ * Границы области определения, на которых корень возможен: подкоренные выражения, аргументы arcsin
+ * и arccos (u−1 и u+1), основания дробных степеней, нестрогие ограничения. Нули этих выражений —
+ * кандидаты в корни, которые не найти сменой знака: слева от границы функции просто нет.
+ */
+function boundaries(eq, cons) {
+  const out = [];
+  const walk = (n) => {
+    if (!n || typeof n !== 'object') return;
+    if (n.k === 'fn' && n.f === 'sqrt') out.push(n.args[0]);
+    if (n.k === 'fn' && (n.f === 'arcsin' || n.f === 'arccos')) {
+      out.push({ k: '-', a: n.args[0], b: { k: 'num', v: 1 } }, { k: '+', a: n.args[0], b: { k: 'num', v: 1 } });
+    }
+    if (n.k === '^' && !(n.b.k === 'num' && Number.isInteger(n.b.v))) out.push(n.a);
+    for (const key of ['a', 'b']) walk(n[key]);
+    n.args?.forEach(walk);
+  };
+  walk(eq.left); walk(eq.right);
+  for (const c of cons) {
+    walk(c.a); walk(c.b);
+    if (c.op !== '!=') out.push({ k: '-', a: c.a, b: c.b });
+  }
+  return out;
+}
+
+/** «Особые» выражения, нули которых — края области: знаменатели, аргументы логарифмов, tg, ctg */
+function edges(eq, cons) {
+  const out = [];
+  const walk = (n) => {
+    if (!n || typeof n !== 'object') return;
+    if (n.k === '/') out.push(n.b);
+    if (n.k === 'fn' && (n.f === 'ln' || n.f === 'lg')) out.push(n.args[0]);
+    if (n.k === 'fn' && n.f === 'log') out.push(n.args[1]);
+    for (const key of ['a', 'b']) walk(n[key]);
+    n.args?.forEach(walk);
+  };
+  walk(eq.left); walk(eq.right);
+  cons.forEach((c) => { walk(c.a); walk(c.b); if (c.op === '!=' || c.op === '<' || c.op === '>') out.push({ k: '-', a: c.a, b: c.b }); });
+  return out;
+}
+
+const uses = (n, v) => !!n && typeof n === 'object' && ((n.k === 'var' && n.v === v) || uses(n.a, v) || uses(n.b, v) || (n.args || []).some((m) => uses(m, v)));
+const TRIG = new Set(['sin', 'cos', 'tg', 'ctg']);
+const periodic = (n) => !!n && typeof n === 'object' && ((n.k === 'fn' && TRIG.has(n.f) && uses(n.args[0], 'x')) || periodic(n.a) || periodic(n.b) || (n.args || []).some(periodic));
+
+/**
+ * Готовая к счёту задача: { L, R, ok, bounds, edges, usesA, usesX, periodic, eq, cons }.
+ * L, R — левая и правая части (x, a, t); ok — выполнены ли ограничения на x;
+ * bounds и edges — функции (x, a) выражений-границ.
+ */
+export function compileProblem(eqSrc, consSrc = '') {
+  const eq = parseEquation(eqSrc);
+  const cons = consSrc.trim() ? parseConstraints(consSrc) : [];
+  const okBody = cons.length ? cons.map(condJs).join('&&') : 'true';
+  const plain = (n) => build(js(n));
+  const bnd = boundaries(eq, cons).map((n) => { const f = plain(n); return (x, a) => f(x, a, 1e-9); });
+  const edg = edges(eq, cons).map((n) => { const f = plain(n); return (x, a) => f(x, a, 1e-9); });
+  return {
+    eq, cons,
+    L: plain(eq.left), R: plain(eq.right),
+    ok: build(okBody),
+    bounds: bnd, edges: edg,
+    usesA: uses(eq.left, 'a') || uses(eq.right, 'a') || cons.some((c) => uses(c.a, 'a') || uses(c.b, 'a')),
+    usesX: uses(eq.left, 'x') || uses(eq.right, 'x'),
+    periodic: periodic(eq.left) || periodic(eq.right),
+  };
+}
+
+// ─────────────────────────────── запись «как в тетради» ───────────────────────────────
+
+const FN_TEXT = { tg: 'tg', ctg: 'ctg', arctg: 'arctg', arcctg: 'arcctg', sgn: 'sgn', lg: 'lg', ln: 'ln', exp: 'exp' };
+const escHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const numText = (v) => (Number.isInteger(v) ? String(v) : String(+v.toPrecision(12)).replace('.', ',')).replace('-', '−');
+
+/** Узел → HTML: курсивные буквы, степени сверху, корень с чертой, модуль палочками */
+export function toHtml(n, parent = 0) {
+  const wrap = (s, p) => (p < parent ? `(${s})` : s);
+  switch (n.k) {
+    case 'num': return numText(n.v);
+    case 'var': return `<i>${n.v}</i>`;
+    case 'const': return n.v === 'pi' ? 'π' : '<i>e</i>';
+    case 'neg': return wrap(`−${toHtml(n.a, 2.5)}`, 2);
+    case '+': return wrap(`${toHtml(n.a, 1)} + ${toHtml(n.b, 1)}`, 1);
+    case '-': return wrap(`${toHtml(n.a, 1)} − ${toHtml(n.b, 1.5)}`, 1);
+    case '*': {
+      const a = toHtml(n.a, 3), b = toHtml(n.b, 3);
+      // число·число и множитель, начинающийся с цифры, — с точкой; иначе — без знака: 2x, x(x+1)
+      const dot = /^[\d−(]?\d/.test(b.replace(/<[^>]+>/g, '')) || /^−/.test(b);
+      return wrap(`${a}${dot ? '·' : ''}${b}`, 3);
+    }
+    case '/': return wrap(`${toHtml(n.a, 3)}/${toHtml(n.b, 3.5)}`, 3);
+    case '^': return wrap(`${toHtml(n.a, 6)}<sup>${toHtml(n.b, 0)}</sup>`, 5);
+    case 'abs': return `|${toHtml(n.a, 0)}|`;
+    case 'fn': {
+      const [p, q] = n.args;
+      if (n.f === 'sqrt') return `√<span class="rad">${toHtml(p, 0)}</span>`;
+      if (n.f === 'cbrt') return `∛<span class="rad">${toHtml(p, 0)}</span>`;
+      if (n.f === 'abs') return `|${toHtml(p, 0)}|`;
+      if (n.f === 'log') return wrap(`log<sub>${toHtml(p, 6)}</sub>${arg(q)}`, 4);
+      if (n.f === 'min' || n.f === 'max') return `${n.f}(${toHtml(p, 0)}; ${toHtml(q, 0)})`;
+      return wrap(`${FN_TEXT[n.f] || n.f}${arg(p)}`, 4);
+    }
+  }
+  return '';
+}
+const arg = (n) => (n.k === 'var' || n.k === 'num' || n.k === 'const' ? ` ${toHtml(n, 0)}` : `(${toHtml(n, 0)})`);
+
+export const equationHtml = (eq) => `${toHtml(eq.left)} = ${toHtml(eq.right)}`;
+const OP_HTML = { '<': '&lt;', '<=': '≤', '>': '&gt;', '>=': '≥', '!=': '≠' };
+/** Ограничения; двойное неравенство (у соседних условий общая середина) — одной цепочкой: 0 ≤ x ≤ 3 */
+export function constraintHtml(cons) {
+  const parts = [];
+  for (let i = 0; i < cons.length; i++) {
+    let text = `${toHtml(cons[i].a)} ${OP_HTML[cons[i].op]} ${toHtml(cons[i].b)}`;
+    while (i + 1 < cons.length && cons[i + 1].a === cons[i].b) { i++; text += ` ${OP_HTML[cons[i].op]} ${toHtml(cons[i].b)}`; }
+    parts.push(text);
+  }
+  return parts.join(', ');
+}
+export { escHtml };

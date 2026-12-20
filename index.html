@@ -3,104 +3,60 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Грани — конструктор по стереометрии</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='rgb(27,28,31)' stroke-width='1.6' stroke-linejoin='round'><style>@media (prefers-color-scheme: dark){*{stroke:rgb(236,236,238)}.f{fill:rgb(236,236,238)}}</style><path d='M12 2.5 20.5 7.25v9.5L12 21.5l-8.5-4.75v-9.5zM12 12 3.5 7.25M12 12v9.5'/><path class='f' fill='rgb(27,28,31)' d='M12 12l8.5-4.75v9.5L12 21.5z'/></svg>">
+  <title>Тетрадь — помощник к ЕГЭ по профильной математике</title>
+  <meta name="description" content="Интерактивные чертежи и графики к задачам второй части ЕГЭ по профильной математике: стереометрия (№14) и задачи с параметром (№18).">
+  <script>
+    // ссылки на задачи по стереометрии раньше вели сюда (…/facets/#s=…) — теперь раздел живёт в stereo/
+    if (/^#s=/.test(location.hash)) location.replace('stereo/' + location.hash);
+  </script>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='rgb(27,28,31)' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><style>@media (prefers-color-scheme: dark){*{stroke:rgb(236,236,238)}.f{fill:rgb(236,236,238)}}</style><rect x='4.5' y='2.5' width='15' height='19' rx='2'/><path class='f' fill='rgb(27,28,31)' d='M4.5 4.5a2 2 0 0 1 2-2h2v19h-2a2 2 0 0 1-2-2z'/><path d='M11.5 8.5c.9 5 4.1 5 5 0M11.5 16.5h5'/></svg>">
   <link rel="preload" href="src/ui/fonts/golos-text-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="src/ui/style.css">
+  <link rel="stylesheet" href="src/site/home.css">
 </head>
-<body>
-  <aside class="side left">
-    <header class="brand">
-      <svg class="logo" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 2.5 20.5 7.25v9.5L12 21.5l-8.5-4.75v-9.5zM12 12 3.5 7.25M12 12v9.5"/>
-        <path d="M12 12l8.5-4.75v9.5L12 21.5z" fill="currentColor"/>
-      </svg>
-      <div>
-        <h1>Грани</h1>
-        <p>конструктор по стереометрии</p>
-      </div>
-      <button id="feedback" class="ghost small" title="Сообщить о баге или предложить улучшение">Баг / идея</button>
+<body class="home">
+  <main class="homewrap">
+    <header class="hero">
+      <svg class="hero-logo" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="19" rx="2"/><path d="M4.5 4.5a2 2 0 0 1 2-2h2v19h-2a2 2 0 0 1-2-2z" fill="currentColor"/><path d="M11.5 8.5c.9 5 4.1 5 5 0"/><path d="M11.5 16.5h5"/></svg>
+      <h1>Тетрадь</h1>
+      <p>Помощник к ЕГЭ по профильной математике. Задачи второй части, которые решают «картинкой», здесь можно покрутить, подвигать и проверить.</p>
     </header>
-    <section>
-      <select id="examples" aria-label="Примеры задач"></select>
-      <div class="filebar">
-        <button id="save-file" title="Сохранить задачу в файл">Сохранить</button>
-        <button id="open-file" title="Открыть сохранённую задачу">Открыть</button>
-        <button id="copy-link" title="Скопировать ссылку на эту задачу">Ссылка</button>
-        <input id="file" type="file" accept=".json,application/json" hidden>
-      </div>
-    </section>
-    <section>
-      <h2>Фигура</h2>
-      <div id="figure"></div>
-      <div id="figure-info"></div>
-    </section>
-    <section>
-      <h2>Построения</h2>
-      <div id="tools"></div>
-    </section>
-  </aside>
 
-  <main class="stage">
-    <div class="sheet">
-      <div id="hint" class="hint" hidden></div>
-      <svg id="view" tabindex="0" role="application" aria-roledescription="чертёж" aria-label="Чертёж фигуры. Стрелки поворачивают его, плюс и минус меняют масштаб, ноль возвращает исходный вид"></svg>
-      <p class="gesture"><span class="by-mouse">Тяните — вращение, колесо — масштаб</span><span class="by-touch">Ведите пальцем — вращение, двумя пальцами — масштаб</span></p>
-      <div id="toast" class="toast" role="status" hidden></div>
-      <div id="sr" class="sr-only" role="status" aria-live="polite"></div>
+    <div class="cards">
+      <a class="tool" href="stereo/">
+        <svg class="art" viewBox="0 0 160 120" aria-hidden="true">
+          <path class="hid" d="M44 86 L44 38 M44 86 L120 86 M44 86 L24 100"/>
+          <path class="sec" d="M24 70 L100 40 L140 54 L64 84 Z"/>
+          <path class="edge" d="M24 100 L100 100 L140 86 L140 38 L64 38 L24 52 Z M24 52 L100 52 L140 38 M100 52 L100 100"/>
+          <circle class="pt" cx="24" cy="70" r="3.5"/><circle class="pt" cx="100" cy="40" r="3.5"/><circle class="pt" cx="140" cy="54" r="3.5"/>
+        </svg>
+        <div>
+          <span class="num">Задание 14</span>
+          <h2>Стереометрия</h2>
+          <p>Конструктор «Грани»: сечения методом следов, перпендикуляры, вписанные и описанные сферы, расстояния и углы. Ответы точные — дробями и корнями, с решением методом координат.</p>
+        </div>
+      </a>
+      <a class="tool" href="params/">
+        <svg class="art" viewBox="0 0 160 120" aria-hidden="true">
+          <path class="axis" d="M12 104 H150 M30 112 V8"/>
+          <path class="lvl" d="M12 40 H150"/>
+          <path class="lvl dim" d="M12 72 H150"/>
+          <path class="curve" d="M38 14 Q 62 132 86 70 Q 110 8 134 104"/>
+          <circle class="pt" cx="47" cy="40" r="3.5"/><circle class="pt" cx="106" cy="40" r="3.5"/><circle class="pt" cx="123" cy="40" r="3.5"/>
+        </svg>
+        <div>
+          <span class="num">Задание 18</span>
+          <h2>Параметры</h2>
+          <p>Впишите уравнение с параметром <i>a</i> — программа покажет, при каких <i>a</i> сколько корней, нарисует графики и плоскость (<i>x</i>; <i>a</i>) и выпишет ответ, как его пишут на ЕГЭ.</p>
+        </div>
+      </a>
     </div>
-    <div class="viewbar">
-      <label title="Насколько плотно закрашены грани">Грани
-        <input id="alpha" type="range" min="0" max="0.9" step="0.02">
-      </label>
-      <label><input id="hidden" type="checkbox"> Невидимые линии</label>
-      <label><input id="labels" type="checkbox"> Подписи</label>
-      <div class="acts">
-        <button id="home">Исходный вид</button>
-        <button id="show-net">Развёртка</button>
-        <button id="export-png" title="Сохранить чертёж картинкой PNG — для документа или сообщения">PNG</button>
-        <button id="export-svg" title="Сохранить чертёж в векторе SVG — для печати и редактирования">SVG</button>
-      </div>
-    </div>
+
+    <footer class="homefoot fine">
+      <span>Работает прямо в браузере, ничего ставить не нужно.</span>
+      <a href="https://github.com/flew96/facets/issues/new" target="_blank" rel="noopener">Баг / идея</a>
+      <a href="https://github.com/flew96/facets" target="_blank" rel="noopener">Исходный код</a>
+    </footer>
   </main>
-
-  <aside class="side right">
-    <header class="row">
-      <h2>Результаты</h2>
-      <button id="undo" class="ghost small" title="Ctrl+Z">Отменить</button>
-      <button id="redo" class="ghost small" title="Ctrl+Shift+Z">Повторить</button>
-      <button id="clear" class="ghost small">Очистить</button>
-    </header>
-    <div id="results"></div>
-  </aside>
-
-  <dialog id="net" aria-labelledby="net-title">
-    <header class="row">
-      <h2 id="net-title">Развёртка поверхности</h2>
-      <button id="net-close" class="ib" title="Закрыть" aria-label="Закрыть"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
-    </header>
-    <div id="net-body"></div>
-  </dialog>
-
-  <dialog id="fb" aria-labelledby="fb-title">
-    <form id="fb-form" method="dialog">
-      <header class="row">
-        <h2 id="fb-title">Баг или идея</h2>
-        <button type="button" id="fb-close" class="ib" title="Закрыть" aria-label="Закрыть"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
-      </header>
-      <fieldset class="fb-kind">
-        <legend class="fine">Что это</legend>
-        <label><input type="radio" name="fb-kind" value="bug" checked> Баг — что-то работает не так</label>
-        <label><input type="radio" name="fb-kind" value="idea"> Улучшение — идея, чего не хватает</label>
-      </fieldset>
-      <label class="field"><span>Коротко</span><input id="fb-summary" required maxlength="120" autocomplete="off" placeholder="Например: не решается задача с HA и HC"></label>
-      <label class="field"><span>Подробнее</span><textarea id="fb-details" rows="6" placeholder="Что делали, что ожидали и что получилось — или как должно работать"></textarea></label>
-      <label class="fb-check"><input type="checkbox" id="fb-attach" checked> Приложить ссылку на текущую задачу (фигура, построения и условия)</label>
-      <p class="fine">Откроется страница GitHub с уже заполненным сообщением — останется нажать «Create». Нужен аккаунт GitHub; сообщение будет видно всем.</p>
-      <div class="row"><button type="submit" class="primary">Открыть на GitHub</button></div>
-    </form>
-  </dialog>
-
-  <script type="module" src="src/ui/app.js"></script>
 </body>
 </html>

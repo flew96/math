@@ -1,5 +1,5 @@
 // «Баг / идея»: адрес новой задачи в GitHub Issues с заполненными заголовком и текстом
-export const SITE = 'https://flew96.github.io/facets/';
+export const SITE = 'https://flew96.github.io/facets/stereo/';
 export const ISSUES = 'https://github.com/flew96/facets/issues/new';
 const MAX_LINK = 6000; // адрес страницы GitHub не может быть бесконечным
 

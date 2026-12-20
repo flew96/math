@@ -19,8 +19,12 @@ test('сервер отвечает 400 на кривой адрес и не п�
   const port = await freePort();
   const srv = spawn(process.execPath, ['server.mjs'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] });
   t.after(() => srv.kill());
-  await once(srv.stdout, 'data'); // строка «Грани: http://localhost:…» — сервер слушает
+  await once(srv.stdout, 'data'); // строка «Тетрадь: http://localhost:…» — сервер слушает
   assert.equal(await status(port, '/%E0%A4%A'), 400);
   assert.equal(await status(port, '/'), 200);
   assert.equal(await status(port, '/no-such-file.js'), 404);
+  // разделы сайта — папки со своим index.html
+  assert.equal(await status(port, '/stereo/'), 200);
+  assert.equal(await status(port, '/params/'), 200);
+  assert.equal(await status(port, '/params'), 301);
 });
