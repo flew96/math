@@ -1,12 +1,13 @@
 // Подбор размеров в Web Worker (solver.worker.js). Если Worker недоступен — тот же подбор синхронно.
 import { solveConds } from '../geom/fit.js';
+import { lang } from '../i18n.js';
 
 let worker = null, broken = false, seq = 0;
 const waiting = new Map(); // id → { ok, args }
 
 function start() {
   try {
-    worker = new Worker(new URL('./solver.worker.js', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL(lang === 'ru' ? './solver.worker.js' : './solver.worker.en.js', import.meta.url), { type: 'module' });
   } catch { broken = true; return; }
   worker.onmessage = (e) => {
     const w = waiting.get(e.data.id);

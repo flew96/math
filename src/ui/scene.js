@@ -1,5 +1,6 @@
 // Сцена чертежа в числах с плавающей точкой и привязка кликов к «хорошим» точкам.
 // Без DOM и без общего состояния: всё нужное приходит аргументами (поэтому модуль проверяется в Node).
+import { tx } from '../i18n.js';
 import { toFloat } from '../math/vec.js';
 import { refsOf } from '../geom/construct.js';
 import { ANGLE_STEP } from '../geom/round.js';
@@ -96,7 +97,7 @@ export function snapPick(pk, S, solid) {
     return {
       def: { t: 'ratio', a: 'v' + pk.i, b: 'v' + pk.j, m: String(m), n: String(n) },
       p: a.map((x, q) => x + (b[q] - x) * t),
-      label: m === n ? `середина ${solid.names[pk.i]}${solid.names[pk.j]}` : `${solid.names[pk.i]}${solid.names[pk.j]} в отношении ${m} : ${n}`,
+      label: m === n ? tx`середина ${solid.names[pk.i]}${solid.names[pk.j]}` : tx`${solid.names[pk.i]}${solid.names[pk.j]} в отношении ${m} : ${n}`,
     };
   }
   const f = S.faces[pk.f], o = S.verts[f[0]];
@@ -107,7 +108,7 @@ export function snapPick(pk, S, solid) {
   return {
     def: { t: 'face', f: pk.f, u: `${u}/${SNAP}`, v: `${v}/${SNAP}` },
     p: o.map((x, q) => x + (e1[q] * u + e2[q] * v) / SNAP),
-    label: `на грани ${solid.faceNames[pk.f]}`,
+    label: tx`на грани ${solid.faceNames[pk.f]}`,
   };
 }
 
@@ -116,7 +117,7 @@ function snapRound(pk, S, solid) {
   const ang = String(pk.k * ANGLE_STEP);
   const onRim = (base, p) => ({
     def: { t: 'circ', base, ang }, p,
-    label: `${solid.shape === 'ball' ? 'экватор' : base ? 'окружность верхнего основания' : 'окружность нижнего основания'}, ${ang}°`,
+    label: `${solid.shape === 'ball' ? tx`экватор` : base ? tx`окружность верхнего основания` : tx`окружность нижнего основания`}, ${ang}°`,
   });
   if (pk.type === 'circ') return onRim(pk.base, pk.p);
   const k = Math.round(pk.t * SNAP);
@@ -126,6 +127,6 @@ function snapRound(pk, S, solid) {
   return {
     def: { t: 'gen', ang, m: String(m), n: String(n) },
     p: pk.a.map((x, q) => x + (pk.b[q] - x) * (k / SNAP)),
-    label: `образующая ${ang}°, ${m} : ${n} от нижнего основания`,
+    label: tx`образующая ${ang}°, ${m} : ${n} от нижнего основания`,
   };
 }

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Facets: solid geometry · Notebook</title>
+  <link rel="alternate" hreflang="ru" href="https://math.flew96.com/stereo/">
+  <link rel="alternate" hreflang="en" href="https://math.flew96.com/en/stereo/">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='rgb(27,28,31)' stroke-width='1.6' stroke-linejoin='round'><style>@media (prefers-color-scheme: dark){*{stroke:rgb(236,236,238)}.f{fill:rgb(236,236,238)}}</style><path d='M12 2.5 20.5 7.25v9.5L12 21.5l-8.5-4.75v-9.5zM12 12 3.5 7.25M12 12v9.5'/><path class='f' fill='rgb(27,28,31)' d='M12 12l8.5-4.75v9.5L12 21.5z'/></svg>">
+  <link rel="preload" href="../../src/ui/fonts/golos-text-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../src/ui/style.css">
+  <link rel="stylesheet" href="../../src/ui/stereo.css">
+</head>
+<body class="stereo-page">
+  <header class="topbar">
+    <div class="brand">
+      <a class="logo" href="../" title="All sections" aria-label="Notebook: all sections"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="19" rx="2"/><path d="M4.5 4.5a2 2 0 0 1 2-2h2v19h-2a2 2 0 0 1-2-2z" fill="currentColor"/><path d="M11.5 8.5c.9 5 4.1 5 5 0"/><path d="M11.5 16.5h5"/></svg></a>
+      <h1><a href="../">Notebook</a></h1>
+    </div>
+    <nav class="tabs" aria-label="Sections">
+      <a href="../stereo/" aria-current="page">Solid geometry <span>#14</span></a>
+      <a href="../params/">Parameters <span>#18</span></a>
+    </nav>
+    <div class="task-acts">
+      <button id="copy-link" class="ghost" title="Copy a link to this problem"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.540l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Link</span></button>
+      <div class="menubox">
+        <button class="ghost" data-menu="file-menu" aria-expanded="false" aria-controls="file-menu"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>File</span><svg class="i caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="menu down" id="file-menu" role="group" aria-label="File" hidden>
+          <button class="tool" id="save-file">Save problem</button>
+          <button class="tool" id="open-file">Open problem…</button>
+          <hr>
+          <button class="tool" id="export-png" title="For a document or a message">Drawing as an image (PNG)</button>
+          <button class="tool" id="export-svg" title="For printing and editing">Drawing as vectors (SVG)</button>
+        </div>
+        <input id="file" type="file" accept=".json,application/json" hidden>
+      </div>
+      <button id="feedback" class="ghost" title="Report a bug or suggest an improvement"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H4l2.2-3A8 8 0 1 1 21 12z"/></svg><span>Bug / idea</span></button>
+      <a class="lang" href="../../stereo/" hreflang="ru" lang="ru" title="Русская версия" aria-label="Русская версия">RU</a>
+    </div>
+  </header>
+
+  <main class="desk">
+    <div class="sheet">
+      <svg id="view" tabindex="0" role="application" aria-roledescription="drawing" aria-label="Drawing of the solid. Arrow keys rotate it, plus and minus zoom, zero restores the original view"></svg>
+      <div id="safe">
+        <div id="hint" class="hint" hidden></div>
+        <div id="idle" class="idle">
+          <p id="start" hidden></p>
+          <p class="gesture"><span class="by-mouse">Drag to rotate, scroll to zoom</span><span class="by-touch">Drag to rotate, pinch to zoom</span></p>
+        </div>
+      </div>
+      <div id="toast" class="toast" role="status" hidden></div>
+      <div id="sr" class="sr-only" role="status" aria-live="polite"></div>
+    </div>
+
+    <aside class="side left" aria-label="Solid">
+      <button id="figure-toggle" class="figure-toggle" title="Solid and dimensions" aria-expanded="false" aria-controls="figure"></button>
+      <div id="figure" hidden></div>
+      <div id="figure-info"></div>
+    </aside>
+
+    <aside class="side right" id="results-panel" aria-label="Results" hidden>
+      <header class="row">
+        <h2>Results</h2>
+        <button id="clear" class="ghost small">Clear</button>
+      </header>
+      <div id="results"></div>
+    </aside>
+
+    <div class="dock">
+      <div class="dockgroup history">
+        <button id="undo" class="dockicon" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+        <button id="redo" class="dockicon" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+      </div>
+      <div id="tools" class="dockgroup tools" role="toolbar" aria-label="Constructions"></div>
+      <div class="dockgroup viewtools">
+        <div class="menubox">
+          <button class="dockicon wide" data-menu="view-menu" aria-expanded="false" aria-controls="view-menu" title="What to show in the drawing"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>View</span></button>
+          <div class="menu end viewmenu" id="view-menu" role="group" aria-label="View of the drawing" hidden>
+            <label title="How opaque the faces are">Faces <input id="alpha" type="range" min="0" max="0.9" step="0.02"></label>
+            <label>Hidden lines <input id="hidden" type="checkbox"></label>
+            <label>Labels <input id="labels" type="checkbox"></label>
+          </div>
+        </div>
+        <button id="show-net" class="dockicon wide" title="Net of the surface"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6v18H9zM3 9h18v6H3z"/></svg><span>Net</span></button>
+        <span class="zoom">
+          <button id="zoom-out" class="dockicon" title="Zoom out (−)" aria-label="Zoom out"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+          <button id="zoom-in" class="dockicon" title="Zoom in (+)" aria-label="Zoom in"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+        </span>
+        <button id="home" class="dockicon" title="Original view (0)" aria-label="Original view"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="net" aria-labelledby="net-title">
+    <header class="row">
+      <h2 id="net-title">Net of the surface</h2>
+      <button id="net-close" class="ib" title="Close" aria-label="Close"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </header>
+    <div id="net-body"></div>
+  </dialog>
+
+  <dialog id="fb" aria-labelledby="fb-title">
+    <form id="fb-form" method="dialog">
+      <header class="row">
+        <h2 id="fb-title">Bug or idea</h2>
+        <button type="button" id="fb-close" class="ib" title="Close" aria-label="Close"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+      </header>
+      <fieldset class="fb-kind">
+        <legend class="fine">What is it</legend>
+        <label><input type="radio" name="fb-kind" value="bug" checked> Bug: something works incorrectly</label>
+        <label><input type="radio" name="fb-kind" value="idea"> Improvement: an idea of what is missing</label>
+      </fieldset>
+      <label class="field"><span>In short</span><input id="fb-summary" required maxlength="120" autocomplete="off" placeholder="For example: a problem with HA and HC is not solved"></label>
+      <label class="field"><span>Details</span><textarea id="fb-details" rows="6" placeholder="What you did, what you expected and what happened, or how it should work"></textarea></label>
+      <label class="fb-check"><input type="checkbox" id="fb-attach" checked> Attach a link to the current problem (solid, constructions and conditions)</label>
+      <p class="fine">A GitHub page will open with the message already filled in: just press “Create”. You need a GitHub account; the message will be public.</p>
+      <div class="row"><button type="submit" class="primary">Open on GitHub</button></div>
+    </form>
+  </dialog>
+
+  <script type="module" src="../../src/en.js"></script>
+  <script type="module" src="../../src/ui/app.js"></script>
+</body>
+</html>

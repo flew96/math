@@ -2,6 +2,8 @@
 // Программа считает численно, а в ответе ЕГЭ значения параметра точные — такие и показываем, если узнали.
 // Если не узнали — число с четырьмя знаками и пометкой «≈».
 
+import { DEC } from '../i18n.js';
+
 const MINUS = '−';
 const SQUAREFREE = [2, 3, 5, 6, 7, 10, 11, 13, 14, 15, 17, 19, 21, 22, 23, 26, 29, 30, 31, 33, 34, 35, 37, 38, 39, 41, 42, 43, 46, 47];
 
@@ -83,11 +85,11 @@ export function nice(v, eps = 1e-9) {
   return { text: approx(v), exact: false, value: v };
 }
 
-/** Десятичная запись с запятой и знаком минус: −1,2346 */
+/** Десятичная запись с десятичным знаком языка (запятая или точка) и знаком минус: −1,2346 */
 export function approx(v, digits = 4) {
   if (!Number.isFinite(v)) return v > 0 ? '+∞' : MINUS + '∞';
   const s = (Math.round(v * 10 ** digits) / 10 ** digits).toString();
-  return s.replace('-', MINUS).replace('.', ',');
+  return s.replace('-', MINUS).replace('.', DEC);
 }
 
 /**

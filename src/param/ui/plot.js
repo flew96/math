@@ -8,6 +8,7 @@
 
 import { curveDots } from '../system.js';
 import { wrapA, tile, snapIn } from '../sweep.js';
+import { DEC } from '../../i18n.js';
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const COUNT_VARS = ['--muted', '--c1', '--c3', '--c2', '--c0', '--c4', '--c5'];
@@ -24,7 +25,7 @@ function tickStep(k) {
 function tickText(v, step) {
   const d = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
   const s = (Math.abs(v) < step / 1e6 ? 0 : v).toFixed(d);
-  return s.replace('-', '−').replace('.', ',');
+  return s.replace('-', '−').replace('.', DEC);
 }
 
 /** Число корней при данном a по разбору; period — у периодической задачи разбор на один период */

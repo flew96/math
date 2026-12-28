@@ -5,6 +5,7 @@
 //  • затем «угадываем» точное значение каждого неизвестного (p/q или √(p/q))
 //    и проверяем все условия точной арифметикой. Если точного решения нет, фигура не меняется:
 //    программа обещает точные ответы.
+import { tx } from '../i18n.js';
 import { Num, N, ONE, approxMode, parseNum, parseDim, parseQty, sqrtNum, valToNumber, fmtNum, fmtVal, fmtApprox, unitStr } from '../math/num.js';
 import { KINDS, SCALARS, DEFAULT_PARAMS, buildSolid, specUnit } from './solids.js';
 import { evaluate, refsOf, ownersOf } from './construct.js';
@@ -14,7 +15,12 @@ export const UNIT = '@unit';
 
 // ─────────────────────────────── величины ───────────────────────────────
 
-const firstWord = (k) => String(k).split(/\s/)[0];
+// Условие помнит строку результата по первому слову подписи (target.word). В задаче это слово всегда русское,
+// на каком бы языке её ни составили: ссылку или файл могут открыть и на другом.
+export const ROW_WORDS = ['Длина', 'Площадь', 'Периметр', 'Расстояние', 'Объём', 'Высота', 'Радиус', 'Угол']; // eslint-disable-line no-restricted-syntax -- переводятся строкой ниже
+const first = (k) => String(k).split(/\s/)[0];
+const canonical = new Map([...ROW_WORDS, 'Длина окружности'].map((k) => [first(tx(k)), first(k)])); // eslint-disable-line no-restricted-syntax -- готовая подпись
+export const rowWord = (k) => canonical.get(first(k)) ?? first(k);
 
 /**
  * Значение величины: { val, deg } (deg: 1 — длина, 2 — площадь, 3 — объём, 0 — отношение,
@@ -32,7 +38,7 @@ export function measure(solid, ctx, target) {
   if (!res || res.error) return null;
   // строки V₁/V₂ появляются не всегда, поэтому сверяем и номер, и первое слово подписи
   let r = res.rows[target.idx];
-  if (!r || r.val === undefined || (target.word && firstWord(r.k) !== target.word)) r = res.rows.find((x) => x.val !== undefined && firstWord(x.k) === target.word);
+  if (!r || r.val === undefined || (target.word && rowWord(r.k) !== target.word)) r = res.rows.find((x) => x.val !== undefined && rowWord(x.k) === target.word);
   return r && r.val !== undefined ? { val: r.val, deg: r.deg } : null;
 }
 
@@ -55,21 +61,21 @@ const SPECIAL_DEG = { 0: N(1), 30: N('3/4'), 45: N('1/2'), 60: N('1/4'), 90: N(0
  */
 export function parseTarget(text, deg, letter = null) {
   const src = String(text ?? '').trim();
-  if (!src) throw new Error('Введите значение.');
+  if (!src) throw new Error(tx`Введите значение.`);
   if (deg === 'angle') {
     const s = src.replace(/°/g, '').trim();
     const m = /^(cos|sin|tg|tan|ctg|cot)\s*(?:φ|phi|α)?\s*=?\s*(.+)$/i.exec(s);
     if (m) {
       const v = parseNum(m[2]), fn = m[1].toLowerCase();
-      if (v.sign() < 0) throw new Error('Угол между прямыми или плоскостями — от 0° до 90°, значения его функций неотрицательны.');
+      if (v.sign() < 0) throw new Error(tx`Угол между прямыми или плоскостями — от 0° до 90°, значения его функций неотрицательны.`);
       const v2 = v.sq();
       const c2 = fn === 'cos' ? v2 : fn === 'sin' ? ONE.sub(v2) : fn === 'tg' || fn === 'tan' ? ONE.div(ONE.add(v2)) : v2.div(ONE.add(v2));
-      if (c2.sign() < 0 || c2.cmp(ONE) > 0) throw new Error(`${m[1]} угла не может быть равен ${fmtNum(v)}.`);
+      if (c2.sign() < 0 || c2.cmp(ONE) > 0) throw new Error(tx`${m[1]} угла не может быть равен ${fmtNum(v)}.`);
       return { c2, show: `${m[1]} φ = ${fmtNum(v)}` };
     }
     const d = parseNum(s);
     const c2 = d.isInteger() ? SPECIAL_DEG[String(d.rational()[0])] : null;
-    if (!c2) throw new Error('Точно задаются углы 0°, 30°, 45°, 60° и 90°. Для другого угла введите значение функции, например «tg = 2» или «cos = 1/3».');
+    if (!c2) throw new Error(tx`Точно задаются углы 0°, 30°, 45°, 60° и 90°. Для другого угла введите значение функции, например «tg = 2» или «cos = 1/3».`);
     return { c2, show: `${fmtNum(d)}°` };
   }
   let v;
@@ -78,14 +84,14 @@ export function parseTarget(text, deg, letter = null) {
   if (letter && need > 0) {
     if (q.deg !== need || (q.sym && q.sym !== letter)) {
       const u = unitStr(letter, need);
-      throw new Error(`Размеры фигуры заданы буквой ${letter}, поэтому эта величина пропорциональна ${u}: запишите её через ${letter} (например, 3${u}) — или выберите искомым саму букву ${letter}, тогда можно ввести число.`);
+      throw new Error(tx`Размеры фигуры заданы буквой ${letter}, поэтому эта величина пропорциональна ${u}: запишите её через ${letter} (например, 3${u}) — или выберите искомым саму букву ${letter}, тогда можно ввести число.`);
     }
     v = q.v;
   } else {
-    if (q.sym) throw new Error(letter ? 'Эта величина не зависит от буквы — введите число.' : `В «${src}» есть буква, а размеры фигуры заданы числами — введите число.`);
+    if (q.sym) throw new Error(letter ? tx`Эта величина не зависит от буквы — введите число.` : tx`В «${src}» есть буква, а размеры фигуры заданы числами — введите число.`);
     v = q.v;
   }
-  if (v.sign() <= 0) throw new Error('Значение должно быть положительным.');
+  if (v.sign() <= 0) throw new Error(tx`Значение должно быть положительным.`);
   return { v, show: src };
 }
 
@@ -148,7 +154,7 @@ function cbrt(x) {
 export function unknownChoices(spec) {
   const out = KINDS[spec.kind].params(spec).filter(([, , mode]) => !mode).map(([key, label]) => [key, label]);
   const u = specUnit(spec);
-  if (u) out.unshift([UNIT, `буква ${u} (все размеры пропорционально)`]);
+  if (u) out.unshift([UNIT, tx`буква ${u} (все размеры пропорционально)`]);
   return out;
 }
 
@@ -217,10 +223,10 @@ function solve(spec, items, conds) {
   const unknowns = conds.map((c) => c.unknown);
   const choices = new Map(unknownChoices(spec));
   conds.forEach((c) => {
-    if (!choices.has(c.unknown)) throw new Error(`Искомый размер «${c.unknown}» у этой фигуры больше не задаётся — удалите это условие.`);
+    if (!choices.has(c.unknown)) throw new Error(tx`Искомый размер «${c.unknown}» у этой фигуры больше не задаётся — удалите это условие.`);
   });
-  if (new Set(unknowns).size !== unknowns.length) throw new Error('Два условия ищут один и тот же размер — у каждого условия должно быть своё неизвестное.');
-  if (unknowns.length > 3) throw new Error('Одновременно можно искать не больше трёх размеров.');
+  if (new Set(unknowns).size !== unknowns.length) throw new Error(tx`Два условия ищут один и тот же размер — у каждого условия должно быть своё неизвестное.`);
+  if (unknowns.length > 3) throw new Error(tx`Одновременно можно искать не больше трёх размеров.`);
   const coefMode = letter && !unknowns.includes(UNIT);
   const T = conds.map((c) => parseTarget(c.text, c.deg, coefMode ? letter : null));
   const its = relevantItems(items, conds);
@@ -276,8 +282,8 @@ function solve(spec, items, conds) {
   else roots = rootsN(F, current);
   if (!roots.length) {
     throw new Error(unknowns.length === 1
-      ? 'Не нашлось значения искомого размера, при котором условие выполняется. Проверьте значение или выберите другой искомый размер.'
-      : 'Не удалось найти размеры, при которых выполняются все условия одновременно. Проверьте значения или выберите другие искомые размеры.');
+      ? tx`Не нашлось значения искомого размера, при котором условие выполняется. Проверьте значение или выберите другой искомый размер.`
+      : tx`Не удалось найти размеры, при которых выполняются все условия одновременно. Проверьте значения или выберите другие искомые размеры.`);
   }
 
   // точные значения рядом с найденным корнем
@@ -293,8 +299,8 @@ function solve(spec, items, conds) {
     }
   }
   const names = unknowns.map((u) => (u === UNIT ? letter : u));
-  const approx = roots.map((xr) => xr.map((x, j) => `${names[j]} ≈ ${fmtApprox(x, 4)}`).join(', ')).join(' или ');
-  throw new Error(`Условия выполняются при ${approx}, но точно (дробью или корнем из дроби) это не записывается, поэтому фигура не изменена.`);
+  const approx = roots.map((xr) => xr.map((x, j) => `${names[j]} ≈ ${fmtApprox(x, 4)}`).join(', ')).join(tx` или `);
+  throw new Error(tx`Условия выполняются при ${approx}, но точно (дробью или корнем из дроби) это не записывается, поэтому фигура не изменена.`);
 }
 
 /** Выполнено ли каждое условие при текущих размерах (точно) */

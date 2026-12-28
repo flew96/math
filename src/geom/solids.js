@@ -1,4 +1,5 @@
 // Фигуры: точные координаты вершин, грани (с внешней ориентацией), рёбра.
+import { tx, SEP } from '../i18n.js';
 import { N, ZERO, TWO, parseNum, parseDim, rootOf, sqrtNum, sumVals, fmtNum, fmtVal } from '../math/num.js';
 import { add, sub, scale, dot, cross, det, len2 } from '../math/vec.js';
 import { buildRound } from './round.js';
@@ -6,15 +7,15 @@ import { buildRound } from './round.js';
 const SQ3 = parseNum('√3'), SQ6 = parseNum('√6');
 
 export const BASES = {
-  tri: { title: 'правильный треугольник', params: [['a', 'Сторона основания']] },
-  rtri: { title: 'прямоугольный треугольник (∠C = 90°)', params: [['a', 'Катет AC'], ['b', 'Катет BC']] },
-  sq: { title: 'квадрат', params: [['a', 'Сторона основания']] },
-  rect: { title: 'прямоугольник', params: [['a', 'Сторона AB'], ['b', 'Сторона BC']] },
-  rhomb: { title: 'ромб', params: [['d1', 'Диагональ AC'], ['d2', 'Диагональ BD']] },
-  hex: { title: 'правильный шестиугольник', params: [['a', 'Сторона основания']] },
-  tri3: { title: 'произвольный треугольник (по трём сторонам)', params: [['a', 'Сторона AB'], ['b', 'Сторона BC'], ['c', 'Сторона AC']] },
-  trap: { title: 'равнобедренная трапеция', params: [['a', 'Основание AD'], ['b', 'Основание BC'], ['m', 'Высота трапеции']] },
-  poly: { title: 'произвольный многоугольник (по координатам)', params: [['pts', 'Вершины основания по порядку обхода: x y; x y; …', 'pts']] },
+  tri: { title: tx`правильный треугольник`, params: [['a', tx`Сторона основания`]] },
+  rtri: { title: tx`прямоугольный треугольник (∠C = 90°)`, params: [['a', tx`Катет AC`], ['b', tx`Катет BC`]] },
+  sq: { title: tx`квадрат`, params: [['a', tx`Сторона основания`]] },
+  rect: { title: tx`прямоугольник`, params: [['a', tx`Сторона AB`], ['b', tx`Сторона BC`]] },
+  rhomb: { title: tx`ромб`, params: [['d1', tx`Диагональ AC`], ['d2', tx`Диагональ BD`]] },
+  hex: { title: tx`правильный шестиугольник`, params: [['a', tx`Сторона основания`]] },
+  tri3: { title: tx`произвольный треугольник (по трём сторонам)`, params: [['a', tx`Сторона AB`], ['b', tx`Сторона BC`], ['c', tx`Сторона AC`]] },
+  trap: { title: tx`равнобедренная трапеция`, params: [['a', tx`Основание AD`], ['b', tx`Основание BC`], ['m', tx`Высота трапеции`]] },
+  poly: { title: tx`произвольный многоугольник (по координатам)`, params: [['pts', tx`Вершины основания по порядку обхода: x y; x y; …`, 'pts']] },
 };
 
 const REGULAR = ['tri', 'sq', 'hex'];
@@ -44,7 +45,7 @@ export function parseNames(src) {
   const str = String(src ?? '').trim();
   if (!str) return null;
   const rest = str.replace(NAME_RE, '').replace(/[\s,;]+/g, '');
-  if (rest) throw new Error(`не удалось разобрать «${rest}»: имя вершины — буква, за которой может идти индекс или штрих (A₁, B2, C')`);
+  if (rest) throw new Error(tx`не удалось разобрать «${rest}»: имя вершины — буква, за которой может идти индекс или штрих (A₁, B2, C')`);
   return str.match(NAME_RE).map(subscript);
 }
 
@@ -58,7 +59,8 @@ function applyNames(spec, defaults) {
 export function relabel(text, defaults, names) {
   if (!defaults || !names || defaults === names) return text;
   const map = new Map(defaults.map((d, i) => [d, names[i]]));
-  return text.replace(/[A-HS]₁?/g, (m) => map.get(m) ?? m);
+  // только слова целиком из обозначений вершин: в английской подписи «Side AB» буква S — не вершина
+  return text.replace(/[A-Za-z₁]+/g, (w) => (/^([A-HS]₁?)+$/.test(w) ? w.replace(/[A-HS]₁?/g, (m) => map.get(m) ?? m) : w));
 }
 
 // Боковое ребро пирамиды, по которому задаётся её высота: SA, а если S проецируется в A — SB
@@ -66,36 +68,36 @@ const lateralIndex = (s) => (s.apex === '0' ? 1 : 0);
 // Все боковые рёбра равны, когда вершина проецируется в центр описанной окружности основания
 const EQUAL_LATERAL = ['tri', 'sq', 'hex', 'rect', 'rtri'];
 function lateralLabel(s) {
-  return s.apex === 'center' && EQUAL_LATERAL.includes(s.base) ? 'Боковое ребро' : `Боковое ребро S${LETTERS[lateralIndex(s)]}`;
+  return s.apex === 'center' && EQUAL_LATERAL.includes(s.base) ? tx`Боковое ребро` : tx`Боковое ребро S${LETTERS[lateralIndex(s)]}`;
 }
-const apexParams = (s) => (s.apex === 'custom' ? [['sx', 'Проекция вершины: x', 'any'], ['sy', 'Проекция вершины: y', 'any']] : []);
+const apexParams = (s) => (s.apex === 'custom' ? [['sx', tx`Проекция вершины: x`, 'any'], ['sy', tx`Проекция вершины: y`, 'any']] : []);
 
 export const KINDS = {
-  cube: { title: 'Куб', params: () => [['a', 'Ребро']] },
-  box: { title: 'Прямоугольный параллелепипед', params: () => [['a', 'Ребро AB'], ['b', 'Ребро BC'], ['c', 'Ребро AA₁']] },
+  cube: { title: tx`Куб`, params: () => [['a', tx`Ребро`]] },
+  box: { title: tx`Прямоугольный параллелепипед`, params: () => [['a', tx`Ребро AB`], ['b', tx`Ребро BC`], ['c', tx`Ребро AA₁`]] },
   prism: {
-    title: 'Призма', bases: Object.keys(BASES), tilt: true,
-    params: (s) => [...BASES[s.base].params, ['h', 'Высота'], ...(s.tilt === 'oblique' ? [['dx', 'Сдвиг верхнего основания: x', 'any'], ['dy', 'Сдвиг верхнего основания: y', 'any']] : [])],
+    title: tx`Призма`, bases: Object.keys(BASES), tilt: true,
+    params: (s) => [...BASES[s.base].params, ['h', tx`Высота`], ...(s.tilt === 'oblique' ? [['dx', tx`Сдвиг верхнего основания: x`, 'any'], ['dy', tx`Сдвиг верхнего основания: y`, 'any']] : [])],
   },
   pyramid: {
-    title: 'Пирамида', bases: Object.keys(BASES), apex: true, hmode: true,
-    params: (s) => [...BASES[s.base].params, s.hmode === 'edge' ? ['l', lateralLabel(s)] : ['h', 'Высота'], ...apexParams(s)],
+    title: tx`Пирамида`, bases: Object.keys(BASES), apex: true, hmode: true,
+    params: (s) => [...BASES[s.base].params, s.hmode === 'edge' ? ['l', lateralLabel(s)] : ['h', tx`Высота`], ...apexParams(s)],
   },
-  tetra: { title: 'Правильный тетраэдр', params: () => [['a', 'Ребро']] },
+  tetra: { title: tx`Правильный тетраэдр`, params: () => [['a', tx`Ребро`]] },
   frustum: {
-    title: 'Усечённая пирамида', bases: Object.keys(BASES), apex: true,
+    title: tx`Усечённая пирамида`, bases: Object.keys(BASES), apex: true,
     params: (s) => [
       ...(REGULAR.includes(s.base)
-        ? [['a', 'Сторона нижнего основания'], ['t', 'Сторона верхнего основания']]
-        : [...BASES[s.base].params, ['k', 'Коэффициент подобия верхнего основания']]),
-      ['h', 'Высота'], ...apexParams(s),
+        ? [['a', tx`Сторона нижнего основания`], ['t', tx`Сторона верхнего основания`]]
+        : [...BASES[s.base].params, ['k', tx`Коэффициент подобия верхнего основания`]]),
+      ['h', tx`Высота`], ...apexParams(s),
     ],
   },
   // Тела вращения строятся отдельной веткой кода — см. round.js
-  cylinder: { title: 'Цилиндр', round: true, params: () => [['r', 'Радиус основания'], ['h', 'Высота']] },
-  cone: { title: 'Конус', round: true, params: () => [['r', 'Радиус основания'], ['h', 'Высота']] },
-  conefrustum: { title: 'Усечённый конус', round: true, params: () => [['r', 'Радиус нижнего основания'], ['r2', 'Радиус верхнего основания'], ['h', 'Высота']] },
-  ball: { title: 'Шар', round: true, params: () => [['r', 'Радиус']] },
+  cylinder: { title: tx`Цилиндр`, round: true, params: () => [['r', tx`Радиус основания`], ['h', tx`Высота`]] },
+  cone: { title: tx`Конус`, round: true, params: () => [['r', tx`Радиус основания`], ['h', tx`Высота`]] },
+  conefrustum: { title: tx`Усечённый конус`, round: true, params: () => [['r', tx`Радиус нижнего основания`], ['r2', tx`Радиус верхнего основания`], ['h', tx`Высота`]] },
+  ball: { title: tx`Шар`, round: true, params: () => [['r', tx`Радиус`]] },
 };
 
 export const DEFAULT_PARAMS = { a: '2', b: '3', c: '4', h: '3', d1: '8', d2: '6', t: '1', m: '2', k: '1/2', sx: '1', sy: '1', l: '4', r: '3', r2: '1', dx: '1', dy: '1', pts: '0 0; 4 0; 5 3; 1 4' };
@@ -109,7 +111,7 @@ export function defaultSpec(kind) {
 export function describeSpec(spec) {
   const k = KINDS[spec.kind], low = (t) => t[0].toLowerCase() + t.slice(1), free = new Set(spec.free || []);
   const parts = k.bases ? [BASES[spec.base].title.replace(/ \(.*\)$/, '')] : [];
-  if (k.tilt && spec.tilt === 'oblique') parts.push('наклонная');
+  if (k.tilt && spec.tilt === 'oblique') parts.push(tx`наклонная`);
   for (const [key, label, mode] of k.params(spec)) {
     if (mode === 'pts') continue; // координаты списком в строку не помещаются
     parts.push(`${low(label).replace(/: ([xy])$/, ' $1 =')} ${free.has(key) ? '?' : spec.p[key] ?? DEFAULT_PARAMS[key]}`);
@@ -121,18 +123,18 @@ export function describeSpec(spec) {
 function parsePolygon(src, dims) {
   const pts = String(src).split(/[;\n]+/).map((t) => t.trim()).filter(Boolean).map((t, i) => {
     const xy = t.split(/\s+/);
-    if (xy.length !== 2) throw new Error(`вершина ${LETTERS[i] || i + 1}: нужны две координаты через пробел, например «4 0»`);
+    if (xy.length !== 2) throw new Error(tx`вершина ${LETTERS[i] || i + 1}: нужны две координаты через пробел, например «4 0»`);
     return xy.map((v) => { const d = parseDim(v); dims.push(d); return d.v; });
   });
-  if (pts.length < 3) throw new Error('нужно не меньше трёх вершин');
-  if (pts.length > LETTERS.length) throw new Error(`не больше ${LETTERS.length} вершин`);
+  if (pts.length < 3) throw new Error(tx`нужно не меньше трёх вершин`);
+  if (pts.length > LETTERS.length) throw new Error(tx`не больше ${LETTERS.length} вершин`);
   const n = pts.length;
   const area2 = (p, q, r) => q[0].sub(p[0]).mul(r[1].sub(p[1])).sub(q[1].sub(p[1]).mul(r[0].sub(p[0]))).sign();
   const turn = pts.map((p, i) => area2(p, pts[(i + 1) % n], pts[(i + 2) % n]));
-  if (turn.includes(0)) throw new Error('три соседние вершины лежат на одной прямой (или вершины совпадают)');
+  if (turn.includes(0)) throw new Error(tx`три соседние вершины лежат на одной прямой (или вершины совпадают)`);
   // все повороты в одну сторону и «веер» из первой вершины не выворачивается — значит, многоугольник выпуклый
   const fan = pts.slice(1, -1).map((p, i) => area2(pts[0], p, pts[i + 2]));
-  if ([...turn, ...fan].some((t) => t !== turn[0])) throw new Error('многоугольник должен быть выпуклым, а вершины — идти по порядку обхода');
+  if ([...turn, ...fan].some((t) => t !== turn[0])) throw new Error(tx`многоугольник должен быть выпуклым, а вершины — идти по порядку обхода`);
   return pts;
 }
 
@@ -145,9 +147,9 @@ function basePolygon(base, p) {
     case 'tri3': {
       const x = a.sq().add(c.sq()).sub(b.sq()).div(a.mul(TWO));
       const y2 = c.sq().sub(x.sq());
-      if (y2.sign() <= 0) throw new Error('Треугольника с такими сторонами не существует: каждая сторона должна быть меньше суммы двух других.');
+      if (y2.sign() <= 0) throw new Error(tx`Треугольника с такими сторонами не существует: каждая сторона должна быть меньше суммы двух других.`);
       const y = sqrtNum(y2);
-      if (!y) throw new Error('При таких сторонах координаты вершины C выражаются вложенным радикалом — такой треугольник не поддерживается.');
+      if (!y) throw new Error(tx`При таких сторонах координаты вершины C выражаются вложенным радикалом — такой треугольник не поддерживается.`);
       const pts = [[ZERO, ZERO], [a, ZERO], [x, y]];
       return { pts, center: centroid(pts) };
     }
@@ -166,7 +168,7 @@ function basePolygon(base, p) {
       return { pts: [[a, ZERO], [h(a), s], [h(a).neg(), s], [a.neg(), ZERO], [h(a).neg(), s.neg()], [h(a), s.neg()]], center: [ZERO, ZERO] };
     }
   }
-  throw new Error('Неизвестное основание');
+  throw new Error(tx`Неизвестное основание`);
 }
 
 /** Площадь плоского многоугольника (точно) */
@@ -187,7 +189,7 @@ export function facesVolume(polys, origin) {
 
 export function buildSolid(spec) {
   const kind = KINDS[spec.kind];
-  if (!kind) throw new Error('Неизвестная фигура');
+  if (!kind) throw new Error(tx`Неизвестная фигура`);
   const p = {};
   // Буквенные размеры: все длины фигуры пропорциональны одной букве (a, 2a, a√3), буква — положительная длина.
   // Считаем с коэффициентами (как при a = 1): фигура при любом a > 0 подобна этой, поэтому длины
@@ -195,26 +197,26 @@ export function buildSolid(spec) {
   const lengths = []; // { label, v, sym } для каждой длины
   for (const [key, label, mode] of kind.params(spec)) {
     const raw = spec.p[key] ?? DEFAULT_PARAMS[key];
-    const name = mode === 'pts' ? 'Основание' : label;
+    const name = mode === 'pts' ? tx`Основание` : label;
     let v;
     try {
       if (mode === 'pts') { const dims = []; v = parsePolygon(raw, dims); lengths.push(...dims.map((d) => ({ label: name, ...d }))); }
       else if (SCALARS.includes(key)) v = parseNum(raw);
       else { const d = parseDim(raw); v = d.v; lengths.push({ label, ...d }); }
     } catch (e) { throw new Error(`${name}: ${e.message}`); }
-    if (!mode && v.sign() <= 0) throw new Error(`${label}: размер должен быть положительным`);
+    if (!mode && v.sign() <= 0) throw new Error(tx`${label}: размер должен быть положительным`);
     p[key] = v;
   }
   const unit = lengths.find((d) => d.sym)?.sym ?? null;
   if (unit) {
     const other = lengths.find((d) => d.sym && d.sym !== unit);
-    if (other) throw new Error(`${other.label}: в размерах встречаются две буквы, ${unit} и ${other.sym}. Поддерживается одна буква-масштаб: все размеры должны быть пропорциональны ей (${unit}, 2${unit}, ${unit}√3).`);
+    if (other) throw new Error(tx`${other.label}: в размерах встречаются две буквы, ${unit} и ${other.sym}. Поддерживается одна буква-масштаб: все размеры должны быть пропорциональны ей (${unit}, 2${unit}, ${unit}√3).`);
     // ноль (координата или сдвиг) годится и с буквой: 0 = 0·a
     const bare = lengths.find((d) => !d.sym && !d.v.isZero());
-    if (bare) throw new Error(`${bare.label}: число без буквы нельзя смешивать с буквенными размерами. Запишите этот размер через ${unit} (например, 2${unit} или ${unit}/2) либо задайте все размеры числами.`);
+    if (bare) throw new Error(tx`${bare.label}: число без буквы нельзя смешивать с буквенными размерами. Запишите этот размер через ${unit} (например, 2${unit} или ${unit}/2) либо задайте все размеры числами.`);
   }
   if (kind.round) {
-    if (unit) throw new Error(`Для тел вращения размеры пока задаются только числами: построения на них ещё не умеют выводить ответ через букву ${unit}.`);
+    if (unit) throw new Error(tx`Для тел вращения размеры пока задаются только числами: построения на них ещё не умеют выводить ответ через букву ${unit}.`);
     return buildRound(spec, p);
   }
   let baseInfo = null;
@@ -263,11 +265,11 @@ export function buildSolid(spec) {
         const r2 = A[0].sub(foot[0]).sq().add(A[1].sub(foot[1]).sq());
         const h2 = p.l.sq().sub(r2);
         const ru = fmtVal(rootOf(r2), unit || '');
-        if (h2.sign() <= 0) throw new Error(`${label}: должно быть больше ${ru} — расстояния от проекции вершины ${nm[n]} до вершины ${nm[i]}. Иначе высота пирамиды не положительна.`);
+        if (h2.sign() <= 0) throw new Error(tx`${label}: должно быть больше ${ru} — расстояния от проекции вершины ${nm[n]} до вершины ${nm[i]}. Иначе высота пирамиды не положительна.`);
         const h = sqrtNum(h2);
-        if (!h) throw new Error(`${label}: при таком ребре высота выражается вложенным радикалом — такая пирамида не поддерживается.`);
+        if (!h) throw new Error(tx`${label}: при таком ребре высота выражается вложенным радикалом — такая пирамида не поддерживается.`);
         p.h = h;
-        info = [['Высота', h, 1]];
+        info = [[tx`Высота`, h, 1]];
       } else {
         const i = lateralIndex(spec);
         const A = pts[i];
@@ -319,7 +321,7 @@ export function buildSolid(spec) {
     /** буква-масштаб или null; координаты, длины, площади и объёмы ниже — коэффициенты при её степенях */
     unit,
     baseSize: baseInfo ? baseInfo.pts.length : 0,
-    baseCoords: baseInfo ? baseInfo.pts.map(([x, y], i) => `${names[i]}(${fmtNum(x, unit || '')}; ${fmtNum(y, unit || '')})`).join(', ') : '',
+    baseCoords: baseInfo ? baseInfo.pts.map(([x, y], i) => `${names[i]}(${fmtNum(x, unit || '')}${SEP}${fmtNum(y, unit || '')})`).join(', ') : '',
     faceNames, info,
     volume: facesVolume(facePts, verts[0]),
     surface: sumVals(facePts.map(polygonArea)),

@@ -6,7 +6,8 @@ import { countText, countWord, answer, ordered, rangeText, tile, snapIn } from '
 import { nice, approx } from '../nice.js';
 import { Plot, countVar, countAt } from './plot.js';
 import { sweepInBackground, planeInBackground } from './bg.js';
-import { ISSUES } from '../../ui/feedback.js';
+import { ISSUES, HOST } from '../../ui/feedback.js';
+import { tx, SEP, localDec } from '../../i18n.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -30,7 +31,7 @@ function fromHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   const s = { eq: h.get('e') || '', cons: h.get('c') || '' };
   const a = Number(h.get('a'));
-  if (h.has('a') && Number.isFinite(a)) { s.a = a; s.aText = h.get('at') || approx(a, 4); }
+  if (h.has('a') && Number.isFinite(a)) { s.a = a; s.aText = localDec(h.get('at') || approx(a, 4)); }
   if (h.get('q')) { const [op, n] = h.get('q').split(':'); s.q = { op, n: Number(n) || 0 }; }
   return s;
 }
@@ -41,9 +42,10 @@ function save() {
 const link = () => {
   const h = new URLSearchParams({ e: st.eq, c: st.cons, a: String(st.a), at: st.aText, q: `${st.q.op}:${st.q.n ?? ''}` });
   const local = /^https?:\/\/(localhost|127\.|\[::1\])/.test(location.origin);
-  return `${local ? 'https://math.flew96.com/params/' : location.origin + location.pathname}#${h}`;
+  return `${local ? `${HOST}params/` : location.origin + location.pathname}#${h}`;
 };
 Object.assign(st, load() || {}, fromHash() || {});
+st.aText = localDec(st.aText);
 if (location.hash) history.replaceState(null, '', location.pathname);
 
 // ───────────────────────────── чертёж ─────────────────────────────
@@ -110,8 +112,8 @@ function showParsed() {
   eqShow.innerHTML = linesHtml(Q.lines);
   consShow.innerHTML = Q.fieldCons.length ? constraintHtml(Q.fieldCons) : '';
   consShow.hidden = !Q.fieldCons.length;
-  if (!Q.usesA) eqShow.innerHTML += `<small>${s ? 'В системе' : 'В уравнении'} нет параметра a — число ${s ? 'решений' : 'корней'} от a не зависит</small>`;
-  if (Q.periodic && !Q.cons.length) eqShow.innerHTML += '<small>Тригонометрия на всей прямой обычно даёт бесконечно много корней — задайте отрезок в ограничениях</small>';
+  if (!Q.usesA) eqShow.innerHTML += `<small>${s ? tx`В системе нет параметра a — число решений от a не зависит` : tx`В уравнении нет параметра a — число корней от a не зависит`}</small>`;
+  if (Q.periodic && !Q.cons.length) eqShow.innerHTML += `<small>${tx`Тригонометрия на всей прямой обычно даёт бесконечно много корней — задайте отрезок в ограничениях`}</small>`;
   return Q;
 }
 
@@ -150,7 +152,7 @@ async function runSweep() {
   } catch (e) {
     sweeping = false;
     $('#progress').textContent = '';
-    $('#breakdown').innerHTML = `<li class="err">Не получилось посчитать: ${esc(e.message)}</li>`;
+    $('#breakdown').innerHTML = `<li class="err">${tx`Не получилось посчитать: ${esc(e.message)}`}</li>`;
     return;
   }
   if (!r || problem !== P) return; // пришло новое уравнение
@@ -166,7 +168,7 @@ async function runSweep() {
 }
 
 function renderProgress(p) {
-  $('#progress').textContent = sweeping ? `считаю… ${Math.round(p * 100)}%` : '';
+  $('#progress').textContent = sweeping ? tx`считаю… ${Math.round(p * 100)}%` : '';
 }
 
 // ───────────────────────────── параметр ─────────────────────────────
@@ -209,12 +211,12 @@ function chip(n, many) {
 /** Слова на странице: уравнение и корни или система и решения */
 function renderNouns() {
   const s = sys();
-  document.querySelectorAll('.noun-gen').forEach((el) => { el.textContent = s ? 'решений' : 'корней'; });
-  $('#q-what').textContent = s ? 'система' : 'уравнение';
-  $('#q-none').textContent = s ? 'не имеет решений' : 'не имеет корней';
-  $('#q-inf').textContent = s ? 'бесконечно много решений' : 'бесконечно много корней';
-  $('#eq-title').textContent = s ? 'Система' : 'Уравнение';
-  $('#cons-label').innerHTML = s ? 'Условия <small>— если есть: y ≥ 0, x &gt; 1</small>' : 'Где ищем корни <small>— если не на всей прямой</small>';
+  document.querySelectorAll('.noun-gen').forEach((el) => { el.textContent = s ? tx`решений` : tx`корней`; });
+  $('#q-what').textContent = s ? tx`система` : tx`уравнение`;
+  $('#q-none').textContent = s ? tx`не имеет решений` : tx`не имеет корней`;
+  $('#q-inf').textContent = s ? tx`бесконечно много решений` : tx`бесконечно много корней`;
+  $('#eq-title').textContent = s ? tx`Система` : tx`Уравнение`;
+  $('#cons-label').innerHTML = s ? tx`Условия <small>— если есть: y ≥ 0, x &gt; 1</small>` : tx`Где ищем корни <small>— если не на всей прямой</small>`;
 }
 
 /** Число как в тетради: точно, если узнали, иначе 4 знака */
@@ -222,27 +224,27 @@ const numHtml = (v) => { const nv = nice(v, 1e-10); return { text: nv.exact ? nv
 
 function renderNow() {
   const box = $('#now');
-  $('#now-title').innerHTML = `При <i>a</i> = ${esc(st.aText)}`;
+  $('#now-title').innerHTML = tx`При <i>a</i> = ${esc(st.aText)}`;
   $('#badge').innerHTML = P && now ? `<i>a</i> = ${esc(st.aText)} · ${esc(countText(now.count, now.many, sys()))}` : '';
   $('#badge').hidden = !(P && now);
-  if (!P || !now) { box.innerHTML = '<p class="empty">Впишите уравнение — здесь появятся корни.</p>'; return; }
+  if (!P || !now) { box.innerHTML = `<p class="empty">${tx`Впишите уравнение — здесь появятся корни.`}</p>`; return; }
   let html = chip(now.count, now.many);
   if (sys()) {
-    if (now.inf.length) html += '<p class="note">Линии совпадают на целом участке — решений бесконечно много.</p>';
-    else if (now.many) html += '<p class="note">Решений больше шестидесяти — их бесконечно много.</p>';
+    if (now.inf.length) html += `<p class="note">${tx`Линии совпадают на целом участке — решений бесконечно много.`}</p>`;
+    else if (now.many) html += `<p class="note">${tx`Решений больше шестидесяти — их бесконечно много.`}</p>`;
     else if (now.pts.length) {
       html += '<ol class="roots pairs">' + now.pts.map(([x, y], i) => {
         const p = numHtml(x), q = numHtml(y);
-        return `<li><span>${i + 1}</span> ${p.exact && q.exact ? '' : '≈ '}(<b>${esc(p.text)}</b>; <b>${esc(q.text)}</b>)</li>`;
+        return `<li><span>${i + 1}</span> ${p.exact && q.exact ? '' : '≈ '}(<b>${esc(p.text)}</b>${SEP}<b>${esc(q.text)}</b>)</li>`;
       }).join('') + '</ol>';
     }
     box.innerHTML = html;
     return;
   }
   if (now.inf.length) {
-    html += `<p class="note">Уравнение верно при всех <i>x</i> из ${now.inf.map(([p, q]) => `[${esc(approxEnd(p))}; ${esc(approxEnd(q))}]`).join(', ')}.</p>`;
+    html += `<p class="note">${tx`Уравнение верно при всех <i>x</i> из ${now.inf.map(([p, q]) => `[${esc(approxEnd(p))}${SEP}${esc(approxEnd(q))}]`).join(', ')}.`}</p>`;
   }
-  if (now.many) html += '<p class="note">Корней больше шестидесяти: функция периодическая, их бесконечно много. Чтобы считать корни на отрезке, впишите его в ограничения.</p>';
+  if (now.many) html += `<p class="note">${tx`Корней больше шестидесяти: функция периодическая, их бесконечно много. Чтобы считать корни на отрезке, впишите его в ограничения.`}</p>`;
   else if (now.roots.length) {
     html += '<ol class="roots">' + now.roots.map((r, i) => {
       const nv = nice(r, 1e-10);
@@ -256,12 +258,12 @@ const approxEnd = (v) => { const nv = nice(v, 1e-6); return nv.exact ? nv.text :
 function renderBreakdown() {
   const ol = $('#breakdown');
   if (!P) { ol.innerHTML = ''; return; }
-  if (!segments) { ol.innerHTML = '<li class="wait">Перебираю значения a…</li>'; return; }
+  if (!segments) { ol.innerHTML = `<li class="wait">${tx`Перебираю значения a…`}</li>`; return; }
   const rows = ordered(segments, period);
   const cur = countAt(segments, st.a, period);
   ol.innerHTML = rows.map((r, i) => {
     const on = inside(r, st.a) && cur === r.count;
-    return `<li><button data-row="${i}" class="${on ? 'on' : ''}" style="--k: var(${countVar(r.count)})" title="Поставить a из этого промежутка">`
+    return `<li><button data-row="${i}" class="${on ? 'on' : ''}" style="--k: var(${countVar(r.count)})" title="${tx`Поставить a из этого промежутка`}">`
       + `<span class="range">${esc(rangeText(r)).replace(/\ba\b/g, '<i>a</i>')}</span>${chip(r.count, r.many)}</button></li>`;
   }).join('');
   ol.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
@@ -309,7 +311,7 @@ function renderStrip() {
   }
   const xa = X(Math.min(hi, Math.max(lo, st.a)));
   svg += `<path d="M${xa} 12 l-5 -8 h10 z" class="cur"/>`;
-  el.innerHTML = `<svg viewBox="0 0 ${W} 46" role="img" aria-label="Число корней на промежутке значений a от ${approx(lo)} до ${approx(hi)}">${svg}</svg>`
+  el.innerHTML = `<svg viewBox="0 0 ${W} 46" role="img" aria-label="${tx`Число корней на промежутке значений a от ${approx(lo)} до ${approx(hi)}`}">${svg}</svg>`
     + `<div class="ends fine"><span>${esc(approx(lo))}</span><span><i>a</i></span><span>${esc(approx(hi))}</span></div>`;
   el.querySelector('svg').onclick = (e) => {
     const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W;
@@ -330,7 +332,7 @@ function renderAnswer() {
   const out = $('#q-answer');
   $('#q-partial').hidden = !(P && segments && partial);
   if (!P) { out.textContent = ''; return; }
-  if (!segments) { out.innerHTML = '<span class="wait">считаю…</span>'; return; }
+  if (!segments) { out.innerHTML = `<span class="wait">${tx`считаю…`}</span>`; return; }
   out.innerHTML = `<b>${esc(answer(segments, PRED[op](Number(n) || 0), period).text)}</b>`;
 }
 
@@ -341,12 +343,12 @@ function renderMode() {
   $('#mode-y').setAttribute('aria-selected', plot.mode === 'y');
   $('#mode-xa').setAttribute('aria-selected', plot.mode === 'xa');
   if (plot.mode === 'xy') {
-    $('#legend').innerHTML = '<span class="sw" style="--k: var(--c0)"></span><span>первое уравнение</span><span class="sw" style="--k: var(--c3)"></span><span>второе</span><span class="sw dot"></span><span>решения — общие точки</span>';
+    $('#legend').innerHTML = `<span class="sw" style="--k: var(--c0)"></span><span>${tx`первое уравнение`}</span><span class="sw" style="--k: var(--c3)"></span><span>${tx`второе`}</span><span class="sw dot"></span><span>${tx`решения — общие точки`}</span>`;
     return;
   }
   $('#legend').innerHTML = plot.mode === 'y'
-    ? '<span class="sw" style="--k: var(--c0)"></span><span>левая часть</span><span class="sw" style="--k: var(--c3)"></span><span>правая часть</span><span class="sw dot"></span><span>корни</span>'
-    : '<span class="sw" style="--k: var(--ink)"></span><span>пары (<i>x</i>; <i>a</i>), где равенство верно</span><span class="sw" style="--k: var(--accent)"></span><span><i>a</i> = … — тяните или щёлкните</span>';
+    ? `<span class="sw" style="--k: var(--c0)"></span><span>${tx`левая часть`}</span><span class="sw" style="--k: var(--c3)"></span><span>${tx`правая часть`}</span><span class="sw dot"></span><span>${tx`корни`}</span>`
+    : `<span class="sw" style="--k: var(--ink)"></span><span>${tx`пары (<i>x</i>; <i>a</i>), где равенство верно`}</span><span class="sw" style="--k: var(--accent)"></span><span>${tx`<i>a</i> = … — тяните или щёлкните`}</span>`;
 }
 
 // ───────────────────────────── события ─────────────────────────────
@@ -390,7 +392,7 @@ $('#add-eq').addEventListener('click', () => {
 
 $('#a-val').addEventListener('change', (e) => {
   const text = e.target.value.trim();
-  try { setA(evalConst(text), text.replace(/-/g, '−').replace('.', ',')); }
+  try { setA(evalConst(text), localDec(text.replace(/-/g, '−'))); }
   catch (err) { toast(err.message); e.target.value = st.aText; }
 });
 $('#a-val').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
@@ -400,7 +402,7 @@ for (const [id, key] of [['#a-min', 'amin'], ['#a-max', 'amax']]) {
     let v;
     try { v = evalConst(e.target.value); } catch (err) { toast(err.message); syncRange(); return; }
     const next = { ...st, [key]: v };
-    if (next.amax - next.amin < 1e-6) { toast('Левый конец должен быть меньше правого'); syncRange(); return; }
+    if (next.amax - next.amin < 1e-6) { toast(tx`Левый конец должен быть меньше правого`); syncRange(); return; }
     st[key] = v;
     syncRange(); setA(Math.min(st.amax, Math.max(st.amin, st.a))); save();
   });
@@ -436,22 +438,22 @@ $('#q-n').addEventListener('input', (e) => { st.q.n = Math.max(0, Math.floor(Num
 $('#q-copy').addEventListener('click', async () => {
   const text = $('#q-answer').textContent;
   if (!text) return;
-  try { await navigator.clipboard.writeText(text); toast('Ответ скопирован'); } catch { window.prompt('Скопируйте ответ:', text); }
+  try { await navigator.clipboard.writeText(text); toast(tx`Ответ скопирован`); } catch { window.prompt(tx`Скопируйте ответ:`, text); }
 });
 
 $('#export-png').addEventListener('click', async () => {
   const blob = await plot.png();
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'параметр.png'; a.click();
+  a.href = URL.createObjectURL(blob); a.download = tx`параметр.png`; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 $('#copy-link').addEventListener('click', async () => {
   const url = link();
-  try { await navigator.clipboard.writeText(url); toast('Ссылка на задачу скопирована'); } catch { window.prompt('Скопируйте ссылку:', url); }
+  try { await navigator.clipboard.writeText(url); toast(tx`Ссылка на задачу скопирована`); } catch { window.prompt(tx`Скопируйте ссылку:`, url); }
 });
 $('#feedback').addEventListener('click', () => {
-  const body = `_Опишите, что делали, что ожидали и что получилось — или идею._\n\n---\nРаздел: параметры. Уравнение: \`${st.eq.replace(/\n/g, '; ')}\`${st.cons ? `, ограничения: \`${st.cons}\`` : ''}, a = ${st.aText}.\n[Открыть задачу](${link()})`;
-  window.open(`${ISSUES}?${new URLSearchParams({ title: '[Параметры] ', body })}`, '_blank', 'noopener');
+  const body = tx`_Опишите, что делали, что ожидали и что получилось — или идею._\n\n---\nРаздел: параметры. Уравнение: \`${st.eq.replace(/\n/g, '; ')}\`${st.cons ? tx`, ограничения: \`${st.cons}\`` : ''}, a = ${st.aText}.\n[Открыть задачу](${link()})`;
+  window.open(`${ISSUES}?${new URLSearchParams({ title: tx`[Параметры] `, body })}`, '_blank', 'noopener');
 });
 
 document.addEventListener('keydown', (e) => {
@@ -467,6 +469,9 @@ $('#a-val').value = st.aText;
 syncRange();
 $('#a-range').value = st.a;
 compile();
+
+// другой язык — другая страница: задачу, открытую по ссылке и ещё не тронутую, берём с собой
+$('.lang').addEventListener('click', save);
 
 // ссылку на задачу открыли, когда страница уже открыта: меняется только «#…»
 window.addEventListener('hashchange', () => {

@@ -5,11 +5,16 @@
 // Область определения считается точно так, как в школе: корень — из неотрицательного, логарифм — из
 // положительного, знаменатель не ноль. Для этого функция принимает третий аргумент t — допуск на границе.
 
+import { tx, DEC, SEP } from '../i18n.js';
+
 const FUNCS = {
   sqrt: 1, abs: 1, sin: 1, cos: 1, tg: 1, tan: 1, ctg: 1, cot: 1, arcsin: 1, arccos: 1, arctg: 1, arctan: 1,
-  arcctg: 1, ln: 1, lg: 1, log: 0, exp: 1, sgn: 1, sign: 1, min: 2, max: 2, cbrt: 1,
+  arcctg: 1, arccot: 1, ln: 1, lg: 1, log: 0, exp: 1, sgn: 1, sign: 1, min: 2, max: 2, cbrt: 1,
 };
-const ALIAS = { tan: 'tg', cot: 'ctg', arctan: 'arctg', sign: 'sgn' };
+const ALIAS = { tan: 'tg', cot: 'ctg', arctan: 'arctg', arccot: 'arcctg', sign: 'sgn' };
+// как функции называются на языке страницы: tg или tan
+const FN_TEXT = { tg: tx`tg`, ctg: tx`ctg`, arctg: tx`arctg`, arcctg: tx`arcctg`, lg: tx`lg` };
+const fnText = (f) => FN_TEXT[f] || f;
 const NAMES = [...Object.keys(FUNCS), 'pi'].sort((p, q) => q.length - p.length);
 const SUP = { '²': '2', '³': '3', '⁴': '4' };
 const CMP = { '<': '<', '>': '>', '<=': '<=', '>=': '>=', '≤': '<=', '≥': '>=', '!=': '!=', '≠': '!=', '=': '=' };
@@ -53,7 +58,7 @@ function tokenize(src) {
       const ch = c.toLowerCase();
       if (ch === 'x' || ch === 'y' || ch === 'a') out.push({ t: 'var', v: ch, at });
       else if (ch === 'e') out.push({ t: 'const', v: 'e', at });
-      else throw new ExprError(`Непонятная буква «${c}»: неизвестные — x и y, параметр — a`, at);
+      else throw new ExprError(tx`Непонятная буква «${c}»: неизвестные — x и y, параметр — a`, at);
       i++;
       continue;
     }
@@ -65,7 +70,7 @@ function tokenize(src) {
       i++;
       continue;
     }
-    throw new ExprError(`Непонятный знак «${c}»`, at);
+    throw new ExprError(tx`Непонятный знак «${c}»`, at);
   }
   out.push({ t: 'end', at: s.length });
   return out;
@@ -147,7 +152,7 @@ class Parser {
       case '(': case '{': {
         this.next();
         const e = this.expr();
-        this.expect(tok.t === '(' ? ')' : '}', 'Не хватает закрывающей скобки');
+        this.expect(tok.t === '(' ? ')' : '}', tx`Не хватает закрывающей скобки`);
         return e;
       }
       case '|': {
@@ -155,12 +160,12 @@ class Parser {
         this.absDepth++;
         const e = this.expr();
         this.absDepth--;
-        this.expect('|', 'Не хватает закрывающей черты модуля «|»');
+        this.expect('|', tx`Не хватает закрывающей черты модуля «|»`);
         return { k: 'abs', a: e };
       }
       case 'func': return this.call();
-      case 'end': throw new ExprError('Формула оборвалась — чего-то не хватает в конце', tok.at);
-      default: throw new ExprError(`Неожиданный знак «${tok.t}»`, tok.at);
+      case 'end': throw new ExprError(tx`Формула оборвалась — чего-то не хватает в конце`, tok.at);
+      default: throw new ExprError(tx`Неожиданный знак «${tok.t}»`, tok.at);
     }
   }
 
@@ -178,21 +183,21 @@ class Parser {
       this.next();
       args = [this.expr()];
       while (this.peek.t === ',' || this.peek.t === ';') { this.next(); args.push(this.expr()); }
-      this.expect(')', 'Не хватает закрывающей скобки после аргументов функции');
+      this.expect(')', tx`Не хватает закрывающей скобки после аргументов функции`);
     } else {
-      if (!this.startsFactor() && this.peek.t !== '|') throw new ExprError(`После ${f} нужен аргумент`, this.peek.at);
+      if (!this.startsFactor() && this.peek.t !== '|') throw new ExprError(tx`После ${fnText(f)} нужен аргумент`, this.peek.at);
       args = [this.power()];
     }
     let node;
     if (f === 'log') {
       if (base) {
-        if (args.length !== 1) throw new ExprError('log_b(x) — один аргумент после основания', tok.at);
+        if (args.length !== 1) throw new ExprError(tx`log_b(x) — один аргумент после основания`, tok.at);
         node = { k: 'fn', f: 'log', args: [base, args[0]] };
       } else if (args.length === 2) node = { k: 'fn', f: 'log', args };
-      else throw new ExprError('У логарифма нужно основание: log_2(x) или log(2, x); натуральный — ln x, десятичный — lg x', tok.at);
+      else throw new ExprError(tx`У логарифма нужно основание: log_2(x) или log(2, x); натуральный — ln x, десятичный — lg x`, tok.at);
     } else {
       const want = FUNCS[f];
-      if (args.length !== want) throw new ExprError(`У ${f} ${want === 1 ? 'один аргумент' : 'два аргумента'}`, tok.at);
+      if (args.length !== want) throw new ExprError(want === 1 ? tx`У ${fnText(f)} один аргумент` : tx`У ${fnText(f)} два аргумента`, tok.at);
       node = { k: 'fn', f, args };
     }
     return pow ? { k: '^', a: node, b: pow } : node;
@@ -203,36 +208,36 @@ class Parser {
 export function parseExpr(src) {
   const p = new Parser(src);
   const e = p.expr();
-  if (p.peek.t !== 'end') throw new ExprError(p.peek.t === 'cmp' ? 'Здесь не нужен знак сравнения' : `Лишнее в конце: «${src.slice(p.peek.at)}»`, p.peek.at);
+  if (p.peek.t !== 'end') throw new ExprError(p.peek.t === 'cmp' ? tx`Здесь не нужен знак сравнения` : tx`Лишнее в конце: «${src.slice(p.peek.at)}»`, p.peek.at);
   return e;
 }
 
 /** Число, записанное формулой без x и a: «2√2», «1/4», «-π/3» → значение */
 export function evalConst(src) {
   const e = parseExpr(src);
-  if (uses(e, 'x') || uses(e, 'y') || uses(e, 'a')) throw new ExprError('Здесь нужно число, без x, y и a', 0);
+  if (uses(e, 'x') || uses(e, 'y') || uses(e, 'a')) throw new ExprError(tx`Здесь нужно число, без x, y и a`, 0);
   const v = build(js(e))(0, 0, 0);
-  if (!Number.isFinite(v)) throw new ExprError('Это выражение не имеет значения', 0);
+  if (!Number.isFinite(v)) throw new ExprError(tx`Это выражение не имеет значения`, 0);
   return v;
 }
 
 /** Уравнение «левая = правая» или просто выражение (тогда «= 0») → { left, right } */
 export function parseEquation(src) {
-  if (!src.trim()) throw new ExprError('Впишите уравнение, например |x² − 4x| = a', 0);
+  if (!src.trim()) throw new ExprError(tx`Впишите уравнение, например |x² − 4x| = a`, 0);
   const p = new Parser(src);
   const left = p.expr();
   let right = { k: 'num', v: 0 };
   if (p.peek.t === 'cmp') {
     const op = p.next();
-    if (op.v !== '=') throw new ExprError('Пока решаются уравнения — нужен знак «=»; ограничения на x впишите в поле ниже', op.at);
+    if (op.v !== '=') throw new ExprError(tx`Пока решаются уравнения — нужен знак «=»; ограничения на x впишите в поле ниже`, op.at);
     right = p.expr();
   }
-  if (p.peek.t === 'cmp') throw new ExprError('Второй знак «=» лишний', p.peek.at);
-  if (p.peek.t !== 'end') throw new ExprError(`Лишнее в конце: «${src.slice(p.peek.at)}»`, p.peek.at);
+  if (p.peek.t === 'cmp') throw new ExprError(tx`Второй знак «=» лишний`, p.peek.at);
+  if (p.peek.t !== 'end') throw new ExprError(tx`Лишнее в конце: «${src.slice(p.peek.at)}»`, p.peek.at);
   return { left, right };
 }
 
-/** Разрезать список условий по «;», «,» (но не в 0,5 и не внутри скобок) и по слову «и» */
+/** Разрезать список условий по «;», «,» (но не в 0,5 и не внутри скобок) и по словам «и», and */
 function splitList(src) {
   const parts = [];
   let depth = 0, cur = '';
@@ -241,8 +246,8 @@ function splitList(src) {
     if (c === '(' || c === '[' || c === '{') depth++;
     if (c === ')' || c === ']' || c === '}') depth--;
     const decimal = c === ',' && /\d/.test(src[i - 1] || '') && /\d/.test(src[i + 1] || '');
-    const word = c === 'и' && !/[а-яё]/i.test(src[i - 1] || ' ') && !/[а-яё]/i.test(src[i + 1] || ' ');
-    if (depth === 0 && ((c === ',' && !decimal) || c === ';' || word)) { parts.push(cur); cur = ''; continue; }
+    const word = /[^a-zа-яё]/i.test(src[i - 1] || ' ') && /^(и|and)(?![a-zа-яё])/i.exec(src.slice(i));
+    if (depth === 0 && ((c === ',' && !decimal) || c === ';' || word)) { parts.push(cur); cur = ''; if (word) i += word[0].length - 1; continue; }
     cur += c;
   }
   parts.push(cur);
@@ -260,11 +265,11 @@ export function parseLines(src) {
       const p = new Parser(part);
       const first = p.expr(), chain = [];
       while (p.peek.t === 'cmp') { const op = p.next(); chain.push({ op: op.v, at: op.at, e: p.expr() }); }
-      if (p.peek.t !== 'end') throw new ExprError(`Лишнее в конце: «${part.slice(p.peek.at)}»`, p.peek.at);
+      if (p.peek.t !== 'end') throw new ExprError(tx`Лишнее в конце: «${part.slice(p.peek.at)}»`, p.peek.at);
       if (!chain.length) { out.push({ kind: 'eq', eq: { left: first, right: { k: 'num', v: 0 } } }); continue; }
       const eqs = chain.filter((c) => c.op === '=').length;
       if (eqs === 1 && chain.length === 1) { out.push({ kind: 'eq', eq: { left: first, right: chain[0].e } }); continue; }
-      if (eqs) throw new ExprError(eqs > 1 ? 'Второй знак «=» лишний: каждое уравнение — с новой строки' : `В «${part}» смешаны «=» и неравенство`, chain[0].at);
+      if (eqs) throw new ExprError(eqs > 1 ? tx`Второй знак «=» лишний: каждое уравнение — с новой строки` : tx`В «${part}» смешаны «=» и неравенство`, chain[0].at);
       const cons = [];
       let left = first;
       for (const c of chain) { cons.push({ a: left, op: c.op, b: c.e }); left = c.e; }
@@ -284,15 +289,15 @@ export function parseConstraints(src) {
   for (const part of parts) {
     const p = new Parser(part);
     let left = p.expr();
-    if (p.peek.t !== 'cmp') throw new ExprError(`В ограничении «${part}» нужен знак сравнения: ≥, ≤, >, <, ≠`, 0);
+    if (p.peek.t !== 'cmp') throw new ExprError(tx`В ограничении «${part}» нужен знак сравнения: ≥, ≤, >, <, ≠`, 0);
     while (p.peek.t === 'cmp') {
       const op = p.next().v;
-      if (op === '=') throw new ExprError('В ограничениях знак «=» не нужен: впишите его в само уравнение', 0);
+      if (op === '=') throw new ExprError(tx`В ограничениях знак «=» не нужен: впишите его в само уравнение`, 0);
       const right = p.expr();
       out.push({ a: left, op, b: right });
       left = right;
     }
-    if (p.peek.t !== 'end') throw new ExprError(`Лишнее в ограничении «${part}»`, 0);
+    if (p.peek.t !== 'end') throw new ExprError(tx`Лишнее в ограничении «${part}»`, 0);
   }
   return out;
 }
@@ -356,7 +361,7 @@ function js(n) {
       }
     }
   }
-  throw new Error('неизвестный узел ' + n.k);
+  throw new Error(tx`неизвестный узел ` + n.k);
 }
 
 const build = (body) => new Function('H', `return (x,a,t,y)=>${body};`)(H);
@@ -525,7 +530,7 @@ const consUse = (cons, v) => cons.some((c) => uses(c.a, v) || uses(c.b, v));
 /** То же из готовых узлов. allowY — для линий системы на плоскости (x; y): тогда у функций есть 4-й аргумент y */
 export function compileAst(eq, cons, { allowY = false } = {}) {
   if (!allowY && (uses(eq.left, 'y') || uses(eq.right, 'y') || consUse(cons, 'y'))) {
-    throw new ExprError('Здесь есть y, а уравнение одно: для системы впишите второе уравнение с новой строки', 0);
+    throw new ExprError(tx`Здесь есть y, а уравнение одно: для системы впишите второе уравнение с новой строки`, 0);
   }
   const okBody = cons.length ? cons.map(condJs).join('&&') : 'true';
   const plain = (n) => build(js(n));
@@ -546,9 +551,8 @@ export function compileAst(eq, cons, { allowY = false } = {}) {
 
 // ─────────────────────────────── запись «как в тетради» ───────────────────────────────
 
-const FN_TEXT = { tg: 'tg', ctg: 'ctg', arctg: 'arctg', arcctg: 'arcctg', sgn: 'sgn', lg: 'lg', ln: 'ln', exp: 'exp' };
 const escHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const numText = (v) => (Number.isInteger(v) ? String(v) : String(+v.toPrecision(12)).replace('.', ',')).replace('-', '−');
+const numText = (v) => (Number.isInteger(v) ? String(v) : String(+v.toPrecision(12)).replace('.', DEC)).replace('-', '−');
 
 /** Узел → HTML: курсивные буквы, степени сверху, корень с чертой, модуль палочками */
 export function toHtml(n, parent = 0) {
@@ -575,8 +579,8 @@ export function toHtml(n, parent = 0) {
       if (n.f === 'cbrt') return `∛<span class="rad">${toHtml(p, 0)}</span>`;
       if (n.f === 'abs') return `|${toHtml(p, 0)}|`;
       if (n.f === 'log') return wrap(`log<sub>${toHtml(p, 6)}</sub>${arg(q)}`, 4);
-      if (n.f === 'min' || n.f === 'max') return `${n.f}(${toHtml(p, 0)}; ${toHtml(q, 0)})`;
-      return wrap(`${FN_TEXT[n.f] || n.f}${arg(p)}`, 4);
+      if (n.f === 'min' || n.f === 'max') return `${n.f}(${toHtml(p, 0)}${SEP}${toHtml(q, 0)})`;
+      return wrap(`${fnText(n.f)}${arg(p)}`, 4);
     }
   }
   return '';

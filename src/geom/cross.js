@@ -6,6 +6,7 @@
 // B — то, с чем она пересекается: e3 — ребро фигуры, f2 — грань, l1/p0 — прямая или плоскость
 // того же построения, i7#l0 — прямая или плоскость другого построения. По ссылке видно,
 // от каких построений точка зависит (см. ownersOf в construct.js).
+import { tx } from '../i18n.js';
 import { inApproxMode } from '../math/num.js';
 import { add, sub, scale, dot, cross, len2, isZeroVec, toFloat } from '../math/vec.js';
 
@@ -145,8 +146,8 @@ function nameOf(X, ctx, G) {
     const nm = nearPoint(ctx, G, f)?.name;
     if (nm && !names.includes(nm)) names.push(nm);
   }
-  if (X.fpts) return names.length >= 3 ? `(${names.join('')})` : `плоскость «${X.title}»`;
-  return names.length >= 2 ? names[0] + names[1] : `прямая «${X.title}»`;
+  if (X.fpts) return names.length >= 3 ? `(${names.join('')})` : tx`плоскость «${X.title}»`;
+  return names.length >= 2 ? names[0] + names[1] : tx`прямая «${X.title}»`;
 }
 
 /**
@@ -181,6 +182,6 @@ export function markCrossings(it, ctx, res, pool) {
   for (const P of planes) G.planes.push({ ...P, tag: `${it.id}#${P.tag}` });
   if (found.length) {
     const list = found.map(([p, A, B]) => `${p.name} = ${nameOf(A, ctx, G)} ∩ ${nameOf(B, ctx, G)}`).join('; ');
-    res.notes = [...(res.notes || []), `${found.length > 1 ? 'Отмечены точки' : 'Отмечена точка'} пересечения: ${list}.`];
+    res.notes = [...(res.notes || []), tx`${found.length > 1 ? tx`Отмечены точки` : tx`Отмечена точка`} пересечения: ${list}.`];
   }
 }

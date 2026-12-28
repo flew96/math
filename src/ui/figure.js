@@ -7,6 +7,7 @@ import { fitBtn, fitForm, depMark, condsHtml } from './conditions.js';
 import { toast } from './notify.js';
 import { esc, helpHtml } from './util.js';
 import { icon, solidIcon } from './icons.js';
+import { tx } from '../i18n.js';
 
 /** Подсказка «Как …»: раскрытые пользователем остаются раскрытыми */
 const help = (key, summary, body) => helpHtml(key, summary, body, ui.helpOpen.has(key));
@@ -37,7 +38,7 @@ function sliderHtml(key, mode, raw, label, unit) {
   const v = approxOf(raw);
   const [min, max, step] = mode === 'any' ? [-10, 10, 0.25] : key === 'k' ? [0.05, 2, 0.05] : [0.25, 12, 0.25];
   const hi = Number.isFinite(v) ? Math.max(max, Math.ceil(v)) : max, lo = Number.isFinite(v) ? Math.min(min, Math.floor(v)) : min;
-  return `<input type="range" data-slide="${key}" min="${mode === 'any' ? lo : min}" max="${hi}" step="${step}" value="${Number.isFinite(v) ? v : min}" aria-label="${esc(label)}: ${unit ? `ползунок множителя при ${unit}` : 'ползунок'}"${unit ? ` title="Множитель при ${unit}"` : ''}>`;
+  return `<input type="range" data-slide="${key}" min="${mode === 'any' ? lo : min}" max="${hi}" step="${step}" value="${Number.isFinite(v) ? v : min}" aria-label="${esc(label)}: ${unit ? tx`ползунок множителя при ${unit}` : tx`ползунок`}"${unit ? ` title="${tx`Множитель при ${unit}`}"` : ''}>`;
 }
 
 /** Список фигур: у каждой свой рисунок, тела вращения — под чертой. Где список системный, останется один текст */
@@ -53,39 +54,39 @@ export function renderFigure() {
   // подписи полей — с именами вершин, которые выбрал пользователь
   const fresh = !app.specError && app.solid.from === s && !k.round;
   const rl = (t) => (fresh ? relabel(t, app.solid.defaultNames, app.solid.names) : t);
-  let html = `<label class="field"><span>Фигура</span><select data-spec="kind">${kindOptions(s.kind)}</select></label>`;
-  if (k.bases) html += `<label class="field"><span>Основание</span><select data-spec="base">${k.bases.map((b) => opt(b, BASES[b].title, s.base)).join('')}</select></label>`;
-  if (k.tilt) html += `<label class="field"><span>Боковые рёбра</span><select data-spec="tilt">${opt('right', 'перпендикулярны основанию (прямая)', s.tilt || 'right')}${opt('oblique', 'наклонные (наклонная призма)', s.tilt)}</select></label>`;
-  if (k.hmode) html += `<label class="field"><span>Высоту задаём</span><select data-spec="hmode">${opt('h', 'высотой', s.hmode || 'h')}${opt('edge', 'боковым ребром', s.hmode)}</select></label>`;
+  let html = `<label class="field"><span>${tx`Фигура`}</span><select data-spec="kind">${kindOptions(s.kind)}</select></label>`;
+  if (k.bases) html += `<label class="field"><span>${tx`Основание`}</span><select data-spec="base">${k.bases.map((b) => opt(b, BASES[b].title, s.base)).join('')}</select></label>`;
+  if (k.tilt) html += `<label class="field"><span>${tx`Боковые рёбра`}</span><select data-spec="tilt">${opt('right', tx`перпендикулярны основанию (прямая)`, s.tilt || 'right')}${opt('oblique', tx`наклонные (наклонная призма)`, s.tilt)}</select></label>`;
+  if (k.hmode) html += `<label class="field"><span>${tx`Высоту задаём`}</span><select data-spec="hmode">${opt('h', tx`высотой`, s.hmode || 'h')}${opt('edge', tx`боковым ребром`, s.hmode)}</select></label>`;
   if (k.apex) {
     const n = !app.specError && app.solid.from === s ? app.solid.baseSize : { tri: 3, rtri: 3, tri3: 3, hex: 6 }[s.base] || 4;
-    const centerName = s.base === 'rtri' ? 'в середину гипотенузы' : ['tri3', 'trap', 'poly'].includes(s.base) ? 'в центроид вершин основания' : 'в центр основания';
-    const who = s.kind === 'frustum' ? 'Вершина полной пирамиды проецируется' : rl('Вершина S проецируется');
+    const centerName = s.base === 'rtri' ? tx`в середину гипотенузы` : ['tri3', 'trap', 'poly'].includes(s.base) ? tx`в центроид вершин основания` : tx`в центр основания`;
+    const who = s.kind === 'frustum' ? tx`Вершина полной пирамиды проецируется` : rl(tx`Вершина S проецируется`);
     const vn = fresh ? app.solid.names : [...'ABCDEFGH'];
-    html += `<label class="field"><span>${who}</span><select data-spec="apex">${opt('center', centerName, s.apex)}${vn.slice(0, n).map((c, i) => opt(String(i), `в вершину ${c}`, s.apex)).join('')}${opt('custom', 'в произвольную точку (x; y)', s.apex)}</select></label>`;
+    html += `<label class="field"><span>${who}</span><select data-spec="apex">${opt('center', centerName, s.apex)}${vn.slice(0, n).map((c, i) => opt(String(i), tx`в вершину ${c}`, s.apex)).join('')}${opt('custom', tx`в произвольную точку (x; y)`, s.apex)}</select></label>`;
   }
   const unknown = new Set((app.state.conds || []).map((c) => c.unknown));
   html += '<div class="params">' + k.params(s).map(([key, label, mode]) => {
     const raw = s.p[key] ?? DEFAULT_PARAMS[key];
     if (!unknown.has(key) && mode !== 'pts' && (s.free || []).includes(key)) {
-      return `<label class="field free"><span>${esc(rl(label))}</span><input data-param="${key}" value="?" spellcheck="false" autocomplete="off" title="Размер не задан. Введите число, чтобы задать его"><small>не задано · сейчас ${esc(raw)}</small></label>`;
+      return `<label class="field free"><span>${esc(rl(label))}</span><input data-param="${key}" value="?" spellcheck="false" autocomplete="off" title="${tx`Размер не задан. Введите число, чтобы задать его`}"><small>${tx`не задано · сейчас ${esc(raw)}`}</small></label>`;
     }
     if (unknown.has(key)) {
-      return `<label class="field solved"><span>${esc(rl(label))}</span><input data-param="${key}" value="${esc(raw)}" readonly title="Находится из условия задачи — чтобы задать вручную, удалите условие"><small>ищем из условия</small></label>`;
+      return `<label class="field solved"><span>${esc(rl(label))}</span><input data-param="${key}" value="${esc(raw)}" readonly title="${tx`Находится из условия задачи — чтобы задать вручную, удалите условие`}"><small>${tx`ищем из условия`}</small></label>`;
     }
     return mode === 'pts'
       ? `<label class="field wide"><span>${esc(rl(label))}</span><textarea data-param="${key}" rows="3" spellcheck="false">${esc(raw)}</textarea></label>`
       : `<label class="field"><span>${esc(rl(label))}</span><input data-param="${key}" value="${esc(raw)}" spellcheck="false" autocomplete="off">${sliderHtml(key, mode, raw, label, SCALARS.includes(key) ? null : unit)}</label>`;
   }).join('') + '</div>';
-  html += help('sizes', 'Как вводить размеры', `<p class="fine">Неизвестный размер — знак <code>?</code>: его найдёт условие задачи (${icon('pencil', 'inline')}), а если условия нет, ответы, которые от него зависят, будут помечены.</p>`
-    + '<p class="fine">Размеры можно вводить точно: <code>3/2</code>, <code>2√3</code>, <code>sqrt(2)</code> — или буквой: <code>a</code>, <code>2a</code>, <code>a/2</code>, <code>a√3</code>. С буквой все размеры должны быть пропорциональны ей, а ответы получатся в виде <code>a√3/2</code>, <code>a²√3/4</code>.</p>');
-  if (unit) html += `<p class="fine">Ползунки меняют множитель при ${esc(unit)}.</p>`;
-  if (unit && unknown.has(UNIT) && s.unitVal) html += `<p class="fine solvedline">Из условия: <b>${esc(unit)} = ${esc(s.unitVal)}</b> — ответы ниже посчитаны при этом значении.</p>`;
+  html += help('sizes', tx`Как вводить размеры`, `<p class="fine">${tx`Неизвестный размер — знак <code>?</code>: его найдёт условие задачи (${icon('pencil', 'inline')}), а если условия нет, ответы, которые от него зависят, будут помечены.`}</p>`
+    + `<p class="fine">${tx`Размеры можно вводить точно: <code>3/2</code>, <code>2√3</code>, <code>sqrt(2)</code> — или буквой: <code>a</code>, <code>2a</code>, <code>a/2</code>, <code>a√3</code>. С буквой все размеры должны быть пропорциональны ей, а ответы получатся в виде <code>a√3/2</code>, <code>a²√3/4</code>.`}</p>`);
+  if (unit) html += `<p class="fine">${tx`Ползунки меняют множитель при ${esc(unit)}.`}</p>`;
+  if (unit && unknown.has(UNIT) && s.unitVal) html += `<p class="fine solvedline">${tx`Из условия: <b>${esc(unit)} = ${esc(s.unitVal)}</b> — ответы ниже посчитаны при этом значении.`}</p>`;
   if (!k.round) {
     const names = fresh ? app.solid.names : [];
     const shown = names.every((x) => x.length === 1) ? names.join('') : names.join(' ');
-    html += `<label class="field"><span>Обозначения вершин</span><input data-names value="${esc(shown)}" spellcheck="false" autocomplete="off" aria-describedby="names-help"></label>`
-      + help('names', 'Как обозначать вершины', '<p class="fine" id="names-help">По порядку, например <code>ABCD</code> вместо <code>ABCS</code>; с индексами — через пробел: <code>A B C A1 B1 C1</code>. Пустое поле — обозначения по умолчанию.</p>');
+    html += `<label class="field"><span>${tx`Обозначения вершин`}</span><input data-names value="${esc(shown)}" spellcheck="false" autocomplete="off" aria-describedby="names-help"></label>`
+      + help('names', tx`Как обозначать вершины`, `<p class="fine" id="names-help">${tx`По порядку, например <code>ABCD</code> вместо <code>ABCS</code>; с индексами — через пробел: <code>A B C A1 B1 C1</code>. Пустое поле — обозначения по умолчанию.`}</p>`);
   }
   $('#figure').innerHTML = html;
 }
@@ -121,12 +122,12 @@ export function renderFigureInfo() {
   renderSummary();
   $('#figure-info').innerHTML = app.specError
     ? `<p class="err">${esc(app.specError)}</p>`
-    : `<dl><dt>Объём</dt><dd>${valHtml(app.solid.volume, 3)}${fitBtn('figure', 'volume', { val: app.solid.volume, deg: 3 })}${depMark('figure|volume')}</dd><dt>Площадь поверхности</dt><dd>${valHtml(app.solid.surface, 2)}${fitBtn('figure', 'surface', { val: app.solid.surface, deg: 2 })}${depMark('figure|surface')}</dd>${(app.solid.info || []).map(([k, v, deg], i) => `<dt>${esc(k)}</dt><dd>${valHtml(v, deg)}${deg ? fitBtn('figure', 'info:' + i, { val: v, deg }) : ''}${depMark('figure|info:' + i)}</dd>`).join('')}</dl>`
+    : `<dl><dt>${tx`Объём`}</dt><dd>${valHtml(app.solid.volume, 3)}${fitBtn('figure', 'volume', { val: app.solid.volume, deg: 3 })}${depMark('figure|volume')}</dd><dt>${tx`Площадь поверхности`}</dt><dd>${valHtml(app.solid.surface, 2)}${fitBtn('figure', 'surface', { val: app.solid.surface, deg: 2 })}${depMark('figure|surface')}</dd>${(app.solid.info || []).map(([k, v, deg], i) => `<dt>${esc(k)}</dt><dd>${valHtml(v, deg)}${deg ? fitBtn('figure', 'info:' + i, { val: v, deg }) : ''}${depMark('figure|info:' + i)}</dd>`).join('')}</dl>`
       + fitForm('figure')
       + condsHtml()
-      + (app.solid.unit ? `<p class="fine">Размеры заданы буквой: считаем, что ${esc(app.solid.unit)} > 0 — произвольная положительная длина. Ответы точны при любом таком ${esc(app.solid.unit)}.</p>` : '')
+      + (app.solid.unit ? `<p class="fine">${tx`Размеры заданы буквой: считаем, что ${esc(app.solid.unit)} > 0 — произвольная положительная длина. Ответы точны при любом таком ${esc(app.solid.unit)}.`}</p>` : '')
       + (app.solid.baseCoords && (app.state.spec.apex === 'custom' || app.state.spec.tilt === 'oblique' || app.state.spec.base === 'poly')
-        ? `<p class="fine coords">Координаты основания: ${esc(app.solid.baseCoords)}</p>` : '');
+        ? `<p class="fine coords">${tx`Координаты основания: ${esc(app.solid.baseCoords)}`}</p>` : '');
 }
 
 // ──────────────────────────────── события ────────────────────────────────
@@ -152,18 +153,18 @@ $('#figure').addEventListener('change', (e) => {
   if ('names' in t.dataset) {
     let names;
     try {
-      if (app.specError) throw new Error('сначала исправьте размеры фигуры');
+      if (app.specError) throw new Error(tx`сначала исправьте размеры фигуры`);
       names = parseNames(t.value);
       if (names) {
         const n = app.solid.defaultNames.length;
-        if (names.length !== n) throw new Error(`нужно ${n} имён — по одному на каждую вершину, а введено ${names.length}`);
+        if (names.length !== n) throw new Error(tx`нужно ${n} имён — по одному на каждую вершину, а введено ${names.length}`);
         const dup = names.find((x, i) => names.indexOf(x) !== i);
-        if (dup) throw new Error(`имя ${dup} повторяется`);
+        if (dup) throw new Error(tx`имя ${dup} повторяется`);
         const taken = app.state.items.find((it) => it.kind === 'point' && names.includes(it.name));
-        if (taken) throw new Error(`имя ${taken.name} уже носит построенная точка — переименуйте её или выберите другое`);
+        if (taken) throw new Error(tx`имя ${taken.name} уже носит построенная точка — переименуйте её или выберите другое`);
       }
     } catch (err) {
-      toast(`Обозначения вершин: ${err.message}`);
+      toast(tx`Обозначения вершин: ${err.message}`);
       t.value = app.solid.names.every((x) => x.length === 1) ? app.solid.names.join('') : app.solid.names.join(' ');
       return;
     }

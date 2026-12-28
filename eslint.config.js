@@ -13,5 +13,16 @@ export default [
       'no-empty': ['error', { allowEmptyCatch: true }],
     },
   },
-  { files: ['server.mjs', 'tests/**', 'eslint.config.js'], languageOptions: { globals: { ...globals.node } } },
+  {
+    // текст для пользователя без метки tx остался бы русским и на английских страницах
+    files: ['src/**'],
+    ignores: ['src/en.js'],
+    rules: {
+      'no-restricted-syntax': ['error', ...[
+        ':not(CallExpression[callee.object.name="console"]) > Literal[value=/[а-яё]/i]',
+        ':not(TaggedTemplateExpression[tag.name="tx"], CallExpression[callee.object.name="console"]) > TemplateLiteral > TemplateElement[value.raw=/[а-яё]/i]',
+      ].map((selector) => ({ selector, message: 'Русский текст — через tx`…` (src/i18n.js), перевод — в src/en.js.' }))],
+    },
+  },
+  { files: ['server.mjs', 'scripts/**', 'tests/**', 'eslint.config.js'], languageOptions: { globals: { ...globals.node } } },
 ];

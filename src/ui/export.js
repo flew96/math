@@ -1,4 +1,5 @@
 // Файлы: скачивание, чертёж в SVG и PNG
+import { tx } from '../i18n.js';
 import { $ } from './store.js';
 import { toast } from './notify.js';
 
@@ -36,7 +37,7 @@ function drawingSvg(extraCss = '') {
 }
 
 export function exportSvg() {
-  download('чертёж.svg', drawingSvg().xml, 'image/svg+xml');
+  download(tx`чертёж.svg`, drawingSvg().xml, 'image/svg+xml');
 }
 
 /** Правила @font-face страницы со шрифтами, вшитыми как data:-адреса */
@@ -74,11 +75,11 @@ export async function exportPng() {
     canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
     const png = await new Promise((ok) => canvas.toBlob(ok, 'image/png'));
-    if (!png) throw new Error('пустая картинка');
-    download('чертёж.png', png);
+    if (!png) throw new Error(tx`пустая картинка`);
+    download(tx`чертёж.png`, png);
   } catch (e) {
     console.error('Экспорт PNG:', e);
-    toast('Не получилось сохранить PNG — попробуйте SVG');
+    toast(tx`Не получилось сохранить PNG — попробуйте SVG`);
   } finally {
     URL.revokeObjectURL(url);
   }

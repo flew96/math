@@ -11,6 +11,7 @@ import { fitBtn, fitForm, depMark } from './conditions.js';
 import { toast } from './notify.js';
 import { esc, dot as dotF } from './util.js';
 import { icon, legend, legendShape } from './icons.js';
+import { tx } from '../i18n.js';
 
 // Шаги построения методом следов считаем лениво и помним до следующего пересчёта
 export const traces = new Map();
@@ -47,21 +48,21 @@ function unfoldSvg(sec) {
     s += `<text class="v" x="${a[0].toFixed(1)}" y="${a[1].toFixed(1)}">${esc(sec.names[i])}</text>`;
     s += `<text class="s" x="${m[0].toFixed(1)}" y="${m[1].toFixed(1)}">${esc(fmtVal(sec.sides[i], unitStr(app.solid.unit, 1)))}</text>`;
   });
-  return `<figure class="unfold"><svg viewBox="0 0 ${W} ${H}">${s}</svg><figcaption>Сечение в натуральную величину; подписаны длины сторон</figcaption></figure>`;
+  return `<figure class="unfold"><svg viewBox="0 0 ${W} ${H}">${s}</svg><figcaption>${tx`Сечение в натуральную величину; подписаны длины сторон`}</figcaption></figure>`;
 }
 
-const CUT_LABEL = ['Отсечь часть фигуры', 'Отсечь другую часть', 'Вернуть целую фигуру'];
+const CUT_LABEL = [tx`Отсечь часть фигуры`, tx`Отсечь другую часть`, tx`Вернуть целую фигуру`];
 
 function sectionExtras(it, r) {
   let body = '<div class="actions">';
   const tr = traceOf(it.id), stepping = ui.steps?.id === it.id;
-  if (tr) body += `<button data-act="steps"${stepping ? ' class="on"' : ''} aria-pressed="${stepping}">${icon('steps')}${stepping ? 'Закрыть построение' : 'Построить по шагам'}</button>`;
-  body += `<button data-act="unfold"${ui.unfolded.has(it.id) ? ' class="on"' : ''} aria-pressed="${ui.unfolded.has(it.id)}">${icon('scan')}${ui.unfolded.has(it.id) ? 'Свернуть' : 'Натуральная величина'}</button><button data-act="look">${icon('rotate')}Смотреть перпендикулярно</button>`;
+  if (tr) body += `<button data-act="steps"${stepping ? ' class="on"' : ''} aria-pressed="${stepping}">${icon('steps')}${stepping ? tx`Закрыть построение` : tx`Построить по шагам`}</button>`;
+  body += `<button data-act="unfold"${ui.unfolded.has(it.id) ? ' class="on"' : ''} aria-pressed="${ui.unfolded.has(it.id)}">${icon('scan')}${ui.unfolded.has(it.id) ? tx`Свернуть` : tx`Натуральная величина`}</button><button data-act="look">${icon('rotate')}${tx`Смотреть перпендикулярно`}</button>`;
   if (!r.section.onFace && !app.solid.round) body += `<button data-act="cut"${it.cut ? ' class="on"' : ''}>${icon('scissors')}${CUT_LABEL[it.cut || 0]}</button>`;
   body += '</div>';
   if (stepping) {
     const k = ui.steps.k;
-    body = `<div class="steps"><div class="stepbar"><button data-act="prev"${k === 0 ? ' disabled' : ''} class="ib" aria-label="Предыдущий шаг">${icon('left')}</button><span>Шаг ${k + 1} из ${tr.length}</span><button data-act="next"${k === tr.length - 1 ? ' disabled' : ''} class="ib" aria-label="Следующий шаг">${icon('right')}</button></div><p>${esc(tr[k].text)}</p></div>` + body;
+    body = `<div class="steps"><div class="stepbar"><button data-act="prev"${k === 0 ? ' disabled' : ''} class="ib" aria-label="${tx`Предыдущий шаг`}">${icon('left')}</button><span>${tx`Шаг ${k + 1} из ${tr.length}`}</span><button data-act="next"${k === tr.length - 1 ? ' disabled' : ''} class="ib" aria-label="${tx`Следующий шаг`}">${icon('right')}</button></div><p>${esc(tr[k].text)}</p></div>` + body;
   }
   if (ui.unfolded.has(it.id)) body += unfoldSvg(r.section);
   return body;
@@ -76,30 +77,30 @@ export function renderResults() {
     let body = '';
     if (isPoint && it.def.t === 'ratio') {
       const a = app.ctx.points.get(it.def.a)?.name ?? '?', b = app.ctx.points.get(it.def.b)?.name ?? '?';
-      body += `<div class="ratio">${esc(a + it.name)} : ${esc(it.name + b)} = <input data-ratio="m" value="${esc(it.def.m)}" aria-label="первая часть отношения"> : <input data-ratio="n" value="${esc(it.def.n)}" aria-label="вторая часть отношения"></div>`;
+      body += `<div class="ratio">${esc(a + it.name)} : ${esc(it.name + b)} = <input data-ratio="m" value="${esc(it.def.m)}" aria-label="${tx`первая часть отношения`}"> : <input data-ratio="n" value="${esc(it.def.n)}" aria-label="${tx`вторая часть отношения`}"></div>`;
     }
-    if (isPoint && it.def.t === 'gen') body += `<div class="ratio">от нижнего основания <input data-ratio="m" value="${esc(it.def.m)}" aria-label="первая часть отношения"> : <input data-ratio="n" value="${esc(it.def.n)}" aria-label="вторая часть отношения"></div>`;
+    if (isPoint && it.def.t === 'gen') body += `<div class="ratio">${tx`от нижнего основания`} <input data-ratio="m" value="${esc(it.def.m)}" aria-label="${tx`первая часть отношения`}"> : <input data-ratio="n" value="${esc(it.def.n)}" aria-label="${tx`вторая часть отношения`}"></div>`;
     if (app.solid.round && (it.kind === 'axial' || (isPoint && it.def.t !== 'ratio'))) {
       const cur = String(it.def?.ang ?? '0');
       const angles = Array.from({ length: 360 / ANGLE_STEP }, (_, k) => String(k * ANGLE_STEP));
-      body += `<label class="ratio">Угол поворота <select data-ang aria-label="Угол поворота">${angles.map((a) => `<option value="${a}"${a === cur ? ' selected' : ''}>${a}°</option>`).join('')}</select></label>`;
+      body += `<label class="ratio">${tx`Угол поворота`} <select data-ang aria-label="${tx`Угол поворота`}">${angles.map((a) => `<option value="${a}"${a === cur ? ' selected' : ''}>${a}°</option>`).join('')}</select></label>`;
     }
     if (r.error) body += `<p class="err">${esc(r.error)}</p>`;
-    if (r.absent || r.badge) body += `<p class="badge">${esc(r.badge || 'не существует')}</p>`;
+    if (r.absent || r.badge) body += `<p class="badge">${esc(r.badge || tx`не существует`)}</p>`;
     if (r.section) body += sectionExtras(it, r);
     const rows = isPoint && it.def.t === 'ratio' ? [] : r.rows;
     if (rows.length) body += '<dl>' + rows.map((x, i) => `<dt>${esc(x.k)}</dt><dd><b>${esc(x.v)}</b>${x.a ? ` <span class="approx">≈ ${x.a}</span>` : ''}${fitBtn(it.id, String(i), x)}${depMark(`${it.id}|${i}`)}</dd>`).join('') + '</dl>';
     body += fitForm(it.id);
     body += r.notes.map((n) => `<p class="note">${esc(n)}</p>`).join('');
     const sol = isPoint ? null : explain(it, app.ctx);
-    if (sol) body += `<details class="sol"${ui.solOpen.has(it.id) ? ' open' : ''}><summary>${icon('right')}Решение методом координат</summary><ol>${sol.map((l) => `<li>${esc(l)}</li>`).join('')}</ol></details>`;
+    if (sol) body += `<details class="sol"${ui.solOpen.has(it.id) ? ' open' : ''}><summary>${icon('right')}${tx`Решение методом координат`}</summary><ol>${sol.map((l) => `<li>${esc(l)}</li>`).join('')}</ol></details>`;
     const title = isPoint
-      ? `<h3>Точка <input class="rename" data-rename value="${esc(it.name)}" maxlength="4" aria-label="Имя точки" title="Имя можно изменить"></h3>`
-      : `<h3>${esc(r.title || toolsNow()[it.kind]?.title || 'Построение')}</h3>`;
+      ? `<h3>${tx`Точка`} <input class="rename" data-rename value="${esc(it.name)}" maxlength="4" aria-label="${tx`Имя точки`}" title="${tx`Имя можно изменить`}"></h3>`
+      : `<h3>${esc(r.title || toolsNow()[it.kind]?.title || tx`Построение`)}</h3>`;
     return `<article class="card${it.hide ? ' dim' : ''}${isPoint ? ' small' : ''}" data-id="${it.id}" style="--c:${COLORS[it.color % COLORS.length]}">
       <header>${legend(isPoint ? 'point' : legendShape(it.kind))}${title}
-      ${isPoint ? '' : `<button class="ib" data-act="hide" title="${it.hide ? 'Показать' : 'Скрыть'} на чертеже" aria-label="${it.hide ? 'Показать' : 'Скрыть'} на чертеже">${icon(it.hide ? 'eyeOff' : 'eye')}</button>`}
-      <button class="ib" data-act="del" title="Удалить" aria-label="Удалить">${icon('x')}</button></header>${body}</article>`;
+      ${isPoint ? '' : `<button class="ib" data-act="hide" title="${it.hide ? tx`Показать на чертеже` : tx`Скрыть на чертеже`}" aria-label="${it.hide ? tx`Показать на чертеже` : tx`Скрыть на чертеже`}">${icon(it.hide ? 'eyeOff' : 'eye')}</button>`}
+      <button class="ib" data-act="del" title="${tx`Удалить`}" aria-label="${tx`Удалить`}">${icon('x')}</button></header>${body}</article>`;
   }).join('');
 }
 
@@ -147,7 +148,7 @@ $('#results').addEventListener('change', (e) => {
   } else if ('rename' in t.dataset) {
     const name = t.value.trim();
     if (!name || name === it.name) { t.value = it.name; return; }
-    if (app.ctx.used.has(name)) { t.value = it.name; toast(`Имя «${name}» уже занято`); return; }
+    if (app.ctx.used.has(name)) { t.value = it.name; toast(tx`Имя «${name}» уже занято`); return; }
     commit();
     it.name = name;
     refresh();
