@@ -196,6 +196,7 @@ $('#copy-link').addEventListener('click', async () => {
 });
 
 document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'OPTION') return; // открыт выпадающий список: Esc закрывает только его, остальные клавиши — тоже ему
   if (e.key === 'Escape' && ui.fit) { ui.fit = null; refresh(); return; }
   if (e.key === 'Escape' && ui.tool) cancelTool();
   if ((e.ctrlKey || e.metaKey) && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) {

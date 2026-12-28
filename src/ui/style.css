@@ -152,17 +152,76 @@ button.ib:hover { background: var(--raised); color: var(--ink); }
 }
 .field input, .field select { width: 100%; height: 36px; padding: 0 12px; }
 .field select { font: 14px var(--ui); padding-right: 8px; }
+/* в поле рамка фокуса ложится на его границу, а не отдельным кольцом вокруг */
+:is(.field, .ratio) :is(input:not([type=range]), select, textarea):focus-visible { outline-offset: -1px; }
 :is(.field input, .field select, .field textarea):hover { border-color: color-mix(in srgb, var(--ink) 28%, transparent); }
 .field input, .ratio input { font: 16px var(--math); }
 .field textarea { width: 100%; padding: 8px 12px; font: 15px/20px var(--math); resize: vertical; }
-.field input[type=range] { height: 16px; padding: 0; margin-top: 4px; border: none; background: none; accent-color: var(--accent); }
+.field input[type=range] { height: 20px; padding: 0 3px; margin-top: 2px; border: none; background: none; }
 .field small { font-size: 12px; color: var(--muted); }
 .params { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; }
 .params .field span { min-height: 32px; display: flex; align-items: flex-end; }
 .field.wide { grid-column: 1 / -1; }
-.params .field.wide span { min-height: 0; }
+/* единственный размер (ребро куба, радиус шара) — во всю ширину, как остальные поля */
+.params .field:only-child { grid-column: 1 / -1; }
+.params .field:is(.wide, :only-child) span { min-height: 0; }
 .coords { margin-top: 8px; font: 14px/20px var(--math); }
 
+/* ── ползунок: точка на отрезке ── */
+input[type=range] {
+  --dot: 14px; --rail: 2px; --rest: color-mix(in srgb, var(--ink) 24%, transparent);
+  appearance: none; height: 20px; margin: 0; padding: 0 3px; background: none; overflow: hidden; cursor: pointer;
+}
+/* Отрезок рисует сама точка — рамкой-картинкой, которая тянется в обе стороны и обрезается краями поля.
+   Так пройденная часть всегда совпадает с положением точки, и пересчитывать её в JS не нужно. */
+input[type=range]::-webkit-slider-thumb {
+  appearance: none; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--accent);
+  border-image: linear-gradient(90deg, var(--accent) calc(50% - var(--dot) / 2 - 3px), transparent 0 calc(50% + var(--dot) / 2 + 3px), var(--rest) 0)
+    0 fill / calc((var(--dot) - var(--rail)) / 2) 0 / 0 100vw;
+}
+input[type=range]::-moz-range-thumb { width: var(--dot); height: var(--dot); border: none; border-radius: 50%; background: var(--accent); }
+input[type=range]::-moz-range-track { height: var(--rail); background: var(--rest); }
+input[type=range]::-moz-range-progress { height: var(--rail); background: var(--accent); }
+input[type=range]:focus-visible { outline: none; }
+input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type=range]:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ── выпадающий список: свой, где браузер это умеет; в остальных — системный ── */
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  /* длинный вариант («перпендикулярны основанию») переносится на вторую строку, а не обрезается */
+  .field select { height: auto; min-height: 36px; padding: 7px 12px; font: 14px/20px var(--ui); }
+  select::picker-icon {
+    content: ""; flex: none; width: 16px; height: 16px; margin-left: auto; background: var(--muted);
+    mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>") center / contain;
+    transition: rotate 160ms var(--ease);
+  }
+  select:open::picker-icon { rotate: 180deg; }
+  ::picker(select) {
+    margin: 6px 0; padding: 6px; min-width: anchor-size(width); max-width: min(340px, 92vw);
+    background: var(--card); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: var(--shadow);
+    scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+  }
+  select:open::picker(select) { animation: pick-in 160ms var(--ease); }
+  option {
+    display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 6px 10px; border-radius: 8px;
+    font: 14px/20px var(--ui); color: var(--ink); white-space: normal; cursor: pointer;
+  }
+  option:is(:hover, :focus) { background: var(--raised); outline: none; }
+  option:checked { color: var(--accent); font-weight: 500; }
+  option .solid { flex: none; width: 22px; height: 22px; color: var(--ink-2); }
+  option:checked .solid { color: inherit; }
+  option::checkmark {
+    content: ""; order: 1; flex: none; width: 16px; height: 16px; margin-left: auto; background: currentColor;
+    mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M20 6 9 17l-5-5'/></svg>") center / contain;
+  }
+  select hr { border: none; border-top: 1px solid var(--line); margin: 6px 10px; }
+}
+@media (hover: none) {
+  input[type=range], .field input[type=range] { --dot: 20px; height: 28px; }
+  option { min-height: 44px; }
+}
 
 /* свёрнутые подсказки и «Решение методом координат» */
 .help { margin: -4px 0 12px; }
@@ -232,7 +291,7 @@ dd b { font: 400 17px/22px var(--math); color: var(--ink); overflow-wrap: anywhe
 .viewbar input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .acts { display: flex; gap: 8px; margin-left: auto; }
 .acts button { padding: 0 12px; }
-#alpha { width: 80px; accent-color: var(--accent); }
+#alpha { width: 80px; }
 
 /* ── чертёж (SVG) ── */
 .face { fill: var(--face); stroke: none; }
@@ -400,6 +459,7 @@ dialog#fb { width: min(520px, 94vw); }
 
 /* ── движение ── */
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes pick-in { from { opacity: 0; transform: translateY(-6px); } }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }

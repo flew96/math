@@ -40,6 +40,12 @@ function sliderHtml(key, mode, raw, label, unit) {
   return `<input type="range" data-slide="${key}" min="${mode === 'any' ? lo : min}" max="${hi}" step="${step}" value="${Number.isFinite(v) ? v : min}" aria-label="${esc(label)}: ${unit ? `ползунок множителя при ${unit}` : 'ползунок'}"${unit ? ` title="Множитель при ${unit}"` : ''}>`;
 }
 
+/** Список фигур: у каждой свой рисунок, тела вращения — под чертой. Где список системный, останется один текст */
+function kindOptions(cur) {
+  const kinds = Object.entries(KINDS), firstRound = kinds.findIndex(([, x]) => x.round);
+  return kinds.map(([v, x], i) => `${i === firstRound ? '<hr>' : ''}<option value="${v}"${v === cur ? ' selected' : ''}>${solidIcon(v)}${esc(x.title)}</option>`).join('');
+}
+
 export function renderFigure() {
   const s = app.state.spec, k = KINDS[s.kind];
   const opt = (v, t, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
@@ -47,7 +53,7 @@ export function renderFigure() {
   // подписи полей — с именами вершин, которые выбрал пользователь
   const fresh = !app.specError && app.solid.from === s && !k.round;
   const rl = (t) => (fresh ? relabel(t, app.solid.defaultNames, app.solid.names) : t);
-  let html = `<label class="field"><span>Фигура</span><select data-spec="kind">${Object.entries(KINDS).map(([v, x]) => opt(v, x.title, s.kind)).join('')}</select></label>`;
+  let html = `<label class="field"><span>Фигура</span><select data-spec="kind">${kindOptions(s.kind)}</select></label>`;
   if (k.bases) html += `<label class="field"><span>Основание</span><select data-spec="base">${k.bases.map((b) => opt(b, BASES[b].title, s.base)).join('')}</select></label>`;
   if (k.tilt) html += `<label class="field"><span>Боковые рёбра</span><select data-spec="tilt">${opt('right', 'перпендикулярны основанию (прямая)', s.tilt || 'right')}${opt('oblique', 'наклонные (наклонная призма)', s.tilt)}</select></label>`;
   if (k.hmode) html += `<label class="field"><span>Высоту задаём</span><select data-spec="hmode">${opt('h', 'высотой', s.hmode || 'h')}${opt('edge', 'боковым ребром', s.hmode)}</select></label>`;
