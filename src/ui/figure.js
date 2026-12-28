@@ -1,12 +1,12 @@
 // Левая панель: фигура и её размеры, ползунки, обозначения вершин, объём и площадь
 import { fmtNum, fmtVal, fmtApprox, valToNumber, isPlain, parseNum, parseDim, unitStr } from '../math/num.js';
-import { KINDS, BASES, SCALARS, DEFAULT_PARAMS, defaultSpec, specUnit, parseNames, relabel, harmonize } from '../geom/solids.js';
+import { KINDS, BASES, SCALARS, DEFAULT_PARAMS, defaultSpec, describeSpec, specUnit, parseNames, relabel, harmonize } from '../geom/solids.js';
 import { UNIT } from '../geom/fit.js';
 import { $, app, ui, refresh, commit, resetUi } from './store.js';
 import { fitBtn, fitForm, depMark, condsHtml } from './conditions.js';
 import { toast } from './notify.js';
 import { esc, helpHtml } from './util.js';
-import { icon } from './icons.js';
+import { icon, solidIcon } from './icons.js';
 
 /** Подсказка «Как …»: раскрытые пользователем остаются раскрытыми */
 const help = (key, summary, body) => helpHtml(key, summary, body, ui.helpOpen.has(key));
@@ -84,12 +84,35 @@ export function renderFigure() {
   $('#figure').innerHTML = html;
 }
 
+// Строка «Пирамида · квадрат · высота 6» раскрывает поля с размерами. Выбор помним: кто меняет размеры часто,
+// у того поля останутся открытыми.
+const PANEL = 'facets.v1.figure-open';
+let figureOpen = false;
+try { figureOpen = localStorage.getItem(PANEL) === '1'; } catch { /* хранилище недоступно */ }
+
+function renderSummary() {
+  const s = app.state.spec, { title, parts } = describeSpec(s);
+  const names = !app.specError && app.solid.from === s && !KINDS[s.kind].round;
+  // число не отрывается от своей подписи, а точка-разделитель остаётся в конце строки
+  const text = parts.map((t) => (names ? relabel(t, app.solid.defaultNames, app.solid.names) : t).replace(/ (?=\S+$)/, '\u00a0')).join('\u00a0· ');
+  const open = figureOpen || !!app.specError; // при ошибке в размерах поля должны быть перед глазами
+  $('#figure-toggle').innerHTML = `${solidIcon(s.kind)}<span class="sum"><b>${esc(title)}</b><small>${esc(text)}</small></span>${icon('right')}`;
+  $('#figure-toggle').setAttribute('aria-expanded', open);
+  $('#figure').hidden = !open;
+}
+$('#figure-toggle').addEventListener('click', () => {
+  figureOpen = $('#figure').hidden;
+  try { localStorage.setItem(PANEL, figureOpen ? '1' : '0'); } catch { /* хранилище недоступно */ }
+  renderSummary();
+});
+
 function valHtml(v, deg) {
   const u = unitStr(app.solid.unit, deg);
   return `<b>${esc(fmtVal(v, u))}</b>${isPlain(v) ? '' : ` <span class="approx">≈ ${fmtApprox(valToNumber(v))}${u ? '·' + esc(u) : ''}</span>`}`;
 }
 
 export function renderFigureInfo() {
+  renderSummary();
   $('#figure-info').innerHTML = app.specError
     ? `<p class="err">${esc(app.specError)}</p>`
     : `<dl><dt>Объём</dt><dd>${valHtml(app.solid.volume, 3)}${fitBtn('figure', 'volume', { val: app.solid.volume, deg: 3 })}${depMark('figure|volume')}</dd><dt>Площадь поверхности</dt><dd>${valHtml(app.solid.surface, 2)}${fitBtn('figure', 'surface', { val: app.solid.surface, deg: 2 })}${depMark('figure|surface')}</dd>${(app.solid.info || []).map(([k, v, deg], i) => `<dt>${esc(k)}</dt><dd>${valHtml(v, deg)}${deg ? fitBtn('figure', 'info:' + i, { val: v, deg }) : ''}${depMark('figure|info:' + i)}</dd>`).join('')}</dl>`

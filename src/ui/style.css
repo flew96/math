@@ -80,7 +80,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 
 /* ── панели ── */
-.side { background: var(--panel); overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 24px; }
+.side { background: var(--panel); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; padding: 16px; display: flex; flex-direction: column; gap: 24px; }
 .left { border-right: 1px solid var(--line); }
 .right { border-left: 1px solid var(--line); gap: 16px; }
 .left > section + section { border-top: 1px solid var(--line); padding-top: 24px; }
@@ -94,30 +94,33 @@ kbd {
   border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px;
 }
 
-.brand { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
-.brand > div { display: contents; }
-.logo { grid-area: 1 / 1; color: var(--ink); }
-.brand h1 { grid-area: 1 / 2; font: 600 18px/24px var(--ui); }
-.brand p { grid-area: 2 / 2 / 3 / 4; color: var(--muted); font-size: 12px; line-height: 16px; }
-#feedback { grid-area: 1 / 3; margin-right: -8px; }
+/* ── шапка: одна на все разделы, поэтому переключатель всегда на одном и том же месте ── */
+.topbar {
+  flex: none; display: flex; align-items: center; gap: 8px 20px; padding: 8px 12px 8px 16px; z-index: 5;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand h1 { font: 600 18px/24px var(--ui); }
 .brand a { color: inherit; text-decoration: none; }
-.brand .logo { display: block; width: 24px; height: 24px; border-radius: 4px; }
+.brand .logo { display: block; width: 24px; height: 24px; border-radius: 4px; color: var(--ink); }
 .brand .logo svg { display: block; }
 .brand h1 a:hover, .brand .logo:hover { color: var(--accent); }
+.task-acts { display: flex; gap: 4px; margin-left: auto; }
+.topbar button.ghost { white-space: nowrap; padding: 0 10px; }
+.caret { width: 14px; height: 14px; margin-left: -4px; }
 
-/* ── разделы сайта: переключатель под названием ── */
 .tabs {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; margin-top: -8px;
+  flex: none; display: grid; grid-template-columns: auto auto; gap: 2px; padding: 2px;
   background: var(--raised); border-radius: 10px;
 }
 .tabs a {
-  display: flex; align-items: baseline; justify-content: center; gap: 6px; padding: 5px 8px; border-radius: 8px;
-  font-size: 13px; line-height: 20px; color: var(--ink-2); text-decoration: none;
+  display: flex; align-items: baseline; justify-content: center; gap: 6px; padding: 5px 12px; border-radius: 8px; white-space: nowrap;
+  font-size: 13px; font-weight: 500; line-height: 20px; color: var(--ink-2); text-decoration: none;
   transition: background-color 140ms var(--ease), color 140ms var(--ease);
 }
 .tabs a span { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tabs a:hover { color: var(--ink); }
-.tabs a[aria-current=page] { background: var(--card); color: var(--ink); font-weight: 500; box-shadow: 0 1px 2px rgb(0 0 0 / .06), inset 0 0 0 1px var(--line); }
+.tabs a[aria-current=page] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .06), inset 0 0 0 1px var(--line); }
 .tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* ── кнопки ── */
@@ -143,13 +146,13 @@ button.ib:hover { background: var(--raised); color: var(--ink); }
 
 /* ── поля ── */
 .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; font-size: 13px; line-height: 16px; color: var(--ink-2); }
-.field input, .field select, .field textarea, #examples, .ratio input, .ratio select {
+.field input, .field select, .field textarea, .ratio input, .ratio select {
   background: var(--field); border: 1px solid var(--line-2); border-radius: 8px; color: var(--ink); min-width: 0;
   transition: border-color 140ms var(--ease), background-color 140ms var(--ease);
 }
-.field input, .field select, #examples { width: 100%; height: 36px; padding: 0 12px; }
-.field select, #examples { font: 14px var(--ui); padding-right: 8px; }
-:is(.field input, .field select, .field textarea, #examples):hover { border-color: color-mix(in srgb, var(--ink) 28%, transparent); }
+.field input, .field select { width: 100%; height: 36px; padding: 0 12px; }
+.field select { font: 14px var(--ui); padding-right: 8px; }
+:is(.field input, .field select, .field textarea):hover { border-color: color-mix(in srgb, var(--ink) 28%, transparent); }
 .field input, .ratio input { font: 16px var(--math); }
 .field textarea { width: 100%; padding: 8px 12px; font: 15px/20px var(--math); resize: vertical; }
 .field input[type=range] { height: 16px; padding: 0; margin-top: 4px; border: none; background: none; accent-color: var(--accent); }
@@ -160,9 +163,6 @@ button.ib:hover { background: var(--raised); color: var(--ink); }
 .params .field.wide span { min-height: 0; }
 .coords { margin-top: 8px; font: 14px/20px var(--math); }
 
-#examples { margin-bottom: 8px; }
-.filebar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.filebar button { padding: 0 4px; }
 
 /* свёрнутые подсказки и «Решение методом координат» */
 .help { margin: -4px 0 12px; }
@@ -223,21 +223,6 @@ dd b { font: 400 17px/22px var(--math); color: var(--ink); overflow-wrap: anywhe
 #view:active { cursor: grabbing; }
 .gesture { position: absolute; right: 16px; bottom: 12px; font-size: 12px; line-height: 16px; color: var(--muted); pointer-events: none; }
 .gesture .by-touch { display: none; }
-
-.hint {
-  position: absolute; top: 16px; left: 16px; right: 16px; z-index: 2;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
-  background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
-  padding: 8px 8px 8px 16px; animation: rise 220ms var(--ease);
-}
-.hint[hidden] { display: none; }
-.hint strong { font-weight: 600; }
-.hint b { font-weight: 500; }
-.hint .count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.hint .how { flex-basis: 100%; order: 9; }
-.hint button { margin-left: auto; }
-.hint button kbd { margin-right: -4px; }
-.chip { font: 500 15px/20px var(--math); color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 0 8px; }
 
 .viewbar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 8px 16px;
@@ -421,28 +406,19 @@ dialog#fb { width: min(520px, 94vw); }
 }
 
 /* ── узкий экран ── */
+@media (max-width: 1240px) { .task-acts button span { display: none; } }
 @media (max-width: 980px) {
+  .topbar { flex-wrap: wrap; padding: 8px 12px; }
+  .topbar .task-acts { order: 1; }
+  .topbar .tabs { order: 2; flex: 1 0 100%; }
   body { grid-template-columns: 1fr; grid-template-rows: none; height: auto; }
   .stage { order: -1; height: 70vh; height: 70svh; }
   .side { border: none; border-top: 1px solid var(--line); }
-  /* подсказка инструмента — над чертежом, а не поверх него: на узком экране она закрывала фигуру */
-  .hint {
-    position: static; flex: none; border-width: 0 0 1px; border-radius: 0; box-shadow: none; animation: none;
-    padding: 8px 12px; gap: 4px 8px; font-size: 13px; line-height: 18px;
-  }
-  .hint .fine { font-size: 12px; }
-  .hint button { min-height: 28px; padding: 0 12px; }
   .viewbar { gap: 8px 16px; padding: 8px 12px; }
   .acts { margin-left: 0; }
   .gesture { display: none; }
 }
-/* телефон боком: чертёж и так низкий — оставляем в подсказке самое нужное */
-@media (max-width: 980px) and (max-height: 520px) {
-  .hint .how { display: none; }
-}
-/* без клавиатуры подсказка про Esc не нужна */
 @media (hover: none) {
-  .hint .esc { display: none; }
   .gesture .by-mouse { display: none; }
   .gesture .by-touch { display: inline; }
 }

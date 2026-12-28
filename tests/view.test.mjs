@@ -5,7 +5,11 @@ import assert from 'node:assert/strict';
 globalThis.ResizeObserver ??= class { observe() {} };
 globalThis.requestAnimationFrame ??= () => 0;
 globalThis.cancelAnimationFrame ??= () => {};
-const { View, HOME } = await import('../src/ui/view.js');
+const { View, HOME, bounds } = await import('../src/ui/view.js');
+const { buildSolid, defaultSpec, KINDS } = await import('../src/geom/solids.js');
+const { evaluate } = await import('../src/geom/construct.js');
+const { evaluateRound } = await import('../src/geom/round.js');
+const { buildScene } = await import('../src/ui/scene.js');
 
 function fakeSvg() {
   const on = {};
@@ -103,4 +107,67 @@ test('чертёж: при «уменьшить движение» поворо�
     view.animateTo(HOME.yaw, HOME.pitch);
     assert.ok(Math.abs(view.yaw - HOME.yaw) < 1e-12 && view.pitch === HOME.pitch);
   } finally { globalThis.matchMedia = saved; }
+});
+
+// ── масштаб: фигура стоит в свободном месте между панелями ──
+const PANELS = { left: 200, right: 240, top: 60, bottom: 70 }; // лист в заглушке — 800 × 600
+function solidView(spec, items = [], insets = PANELS) {
+  const solid = buildSolid(spec), ctx = (solid.round ? evaluateRound : evaluate)(solid, items);
+  const view = new View(fakeSvg());
+  view.insets = insets;
+  view.setScene(buildScene({ solid, ctx, items, steps: null, picked: [], traceOf: () => null }));
+  return view;
+}
+/** Точки, по которым виден размер фигуры: вершины, а у тел вращения — окружности оснований (у шара — очерк) */
+function outline(view) {
+  const S = view.scene, R = S.round, F = (view._frame = view.frame());
+  if (R?.ball) { const [x, y] = screen(view, [0, 0, 0]), r = R.R * F.sc; return [[x - r, y - r], [x + r, y + r]]; }
+  const ring = (rho, z) => Array.from({ length: 48 }, (_, i) => [rho * Math.cos((i * Math.PI) / 24), rho * Math.sin((i * Math.PI) / 24), z]);
+  return (R ? [...ring(R.r0, R.z0), ...ring(R.r1, R.z1)] : S.verts).map((p) => screen(view, p));
+}
+const inside = (pts, l, t, r, b) => pts.every(([x, y]) => x >= l - 1e-6 && x <= r + 1e-6 && y >= t - 1e-6 && y <= b + 1e-6);
+
+test('масштаб: любая фигура помещается между панелями, а при любом наклоне — на листе', () => {
+  const big = { ...defaultSpec('cube'), p: { ...defaultSpec('cube').p, a: '5000' } };
+  const flat = { ...defaultSpec('pyramid'), p: { ...defaultSpec('pyramid').p, a: '12', h: '1/2' } };
+  for (const spec of [...Object.keys(KINDS).map(defaultSpec), big, flat]) {
+    const view = solidView(spec);
+    for (let k = 0; k < 24; k++) {
+      view.yaw = (k * Math.PI) / 12; view.pitch = HOME.pitch;
+      assert.ok(inside(outline(view), PANELS.left, PANELS.top, 800 - PANELS.right, 600 - PANELS.bottom), `${spec.kind}: поворот ${k * 15}°`);
+      for (const pitch of [-1.55, -0.8, 0, 0.8, 1.55]) {
+        view.pitch = pitch;
+        assert.ok(inside(outline(view), 0, 0, 800, 600), `${spec.kind}: поворот ${k * 15}°, наклон ${pitch}`);
+      }
+    }
+  }
+});
+
+test('масштаб: не меняется при вращении, середина фигуры — в центре свободного места', () => {
+  const view = solidView(defaultSpec('pyramid')), sc = view.frame().sc, { pivot } = bounds(view.scene);
+  for (const [yaw, pitch] of [[0, 0], [1, 1.2], [3, -0.7]]) {
+    view.yaw = yaw; view.pitch = pitch; view._frame = view.frame();
+    assert.equal(view._frame.sc, sc);
+    const [x, y] = screen(view, pivot);
+    assert.ok(Math.abs(x - (200 + 560) / 2) < 1e-9 && Math.abs(y - (60 + 530) / 2) < 1e-9);
+  }
+});
+
+test('масштаб: далёкие построения уменьшают чертёж, но не мельче прежнего', () => {
+  const wide = { left: 20, right: 20, top: 60, bottom: 70 };
+  const plain = solidView(defaultSpec('tetra'), [], wide);
+  const ball = solidView(defaultSpec('tetra'), [{ id: 'i1', kind: 'sphereOut', color: 0 }], wide);
+  assert.ok(ball.frame().sc < plain.frame().sc, 'описанная сфера больше фигуры');
+  const { c, r } = ball.scene.layers[0].spheres[0];
+  for (const [yaw, pitch] of [[0, 0], [1, 1.2], [HOME.yaw, HOME.pitch], [3, -1.5]]) {
+    ball.yaw = yaw; ball.pitch = pitch; ball._frame = ball.frame();
+    const [x, y] = screen(ball, c), R = r * ball._frame.sc;
+    assert.ok(inside([[x - R, y - R], [x + R, y + R]], 20, 60, 780, 530), 'сфера целиком между панелями');
+  }
+  const S = plain.scene;
+  plain.setScene({ ...S, verts: S.verts.map((v) => [...v]), ahead: [[1000, 0, 0]] });
+  assert.ok(plain.frame().sc > (600 * 0.34) / S.radius, 'отъезжает плавно: сначала масштаб прежний');
+  plain._ease = 1; // конец отъезда
+  const F = plain.frame();
+  assert.ok(Math.abs(F.sc - (600 * 0.34) / S.radius) < 1e-9);
 });

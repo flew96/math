@@ -105,6 +105,18 @@ export function defaultSpec(kind) {
   return { kind, base: k.bases ? (kind === 'prism' ? 'tri' : 'sq') : null, apex: 'center', tilt: 'right', hmode: 'h', p: { ...DEFAULT_PARAMS } };
 }
 
+/** Фигура одной строкой: название и список вида «квадрат», «сторона основания 4», «высота 6» */
+export function describeSpec(spec) {
+  const k = KINDS[spec.kind], low = (t) => t[0].toLowerCase() + t.slice(1), free = new Set(spec.free || []);
+  const parts = k.bases ? [BASES[spec.base].title.replace(/ \(.*\)$/, '')] : [];
+  if (k.tilt && spec.tilt === 'oblique') parts.push('наклонная');
+  for (const [key, label, mode] of k.params(spec)) {
+    if (mode === 'pts') continue; // координаты списком в строку не помещаются
+    parts.push(`${low(label).replace(/: ([xy])$/, ' $1 =')} ${free.has(key) ? '?' : spec.p[key] ?? DEFAULT_PARAMS[key]}`);
+  }
+  return { title: k.title, parts };
+}
+
 /** «0 0; 4 0; 5 3» → точные координаты вершин выпуклого многоугольника */
 function parsePolygon(src, dims) {
   const pts = String(src).split(/[;\n]+/).map((t) => t.trim()).filter(Boolean).map((t, i) => {

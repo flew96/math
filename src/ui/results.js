@@ -6,11 +6,11 @@ import { ANGLE_STEP } from '../geom/round.js';
 import { buildTrace } from '../geom/trace.js';
 import { explain } from '../geom/explain.js';
 import { $, app, ui, view, refresh, toolsNow, commit } from './store.js';
-import { COLORS, SECTIONS } from './scene.js';
+import { COLORS } from './scene.js';
 import { fitBtn, fitForm, depMark } from './conditions.js';
 import { toast } from './notify.js';
 import { esc, dot as dotF } from './util.js';
-import { icon, legend } from './icons.js';
+import { icon, legend, legendShape } from './icons.js';
 
 // Шаги построения методом следов считаем лениво и помним до следующего пересчёта
 export const traces = new Map();
@@ -69,10 +69,7 @@ function sectionExtras(it, r) {
 
 export function renderResults() {
   const el = $('#results');
-  if (!app.state.items.length) {
-    el.innerHTML = `<p class="empty">Построений пока нет. Выберите инструмент слева и кликайте по ${app.solid.round ? 'фигуре: точки на окружности основания ставятся через 15°, точки на образующих — в «хороших» отношениях' : 'вершинам, рёбрам и граням фигуры — точки на рёбрах привязываются к «хорошим» отношениям'} (½, ⅓, ¼…). Или откройте готовый пример из списка выше.</p>`;
-    return;
-  }
+  $('#results-panel').hidden = !app.state.items.length; // что делать без построений, подсказывает строка над чертежом
   el.innerHTML = app.state.items.map((it) => {
     const r = app.ctx.results.get(it.id);
     const isPoint = it.kind === 'point';
@@ -105,17 +102,6 @@ export function renderResults() {
       <button class="ib" data-act="del" title="Удалить" aria-label="Удалить">${icon('x')}</button></header>${body}</article>`;
   }).join('');
 }
-
-/** Какой условный знак рисовать у построения в списке результатов */
-function legendShape(kind) {
-  if (SECTIONS.includes(kind) || ['axial', 'level', 'chord', 'apexSec', 'plane3'].includes(kind)) return 'plane';
-  if (/sphere/i.test(kind)) return 'sphere';
-  if (kind.startsWith('angle')) return 'angle';
-  if (kind === 'parLine') return 'parallel';
-  if (['perpPlane', 'perpLine', 'commonPerp', 'perpLineThru', 'normLine'].includes(kind)) return 'perp';
-  return { pyrVol: 'pyramid', linePlane: 'pierce', centroid: 'centroid' }[kind] || 'segment';
-}
-
 
 $('#results').addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');

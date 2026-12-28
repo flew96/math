@@ -1,7 +1,7 @@
-// Каждый готовый пример из выпадающего списка должен строиться без ошибок — и давать верные ответы
+// Каждая проверочная задача должна строиться без ошибок — и давать верные ответы
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EXAMPLES } from '../src/ui/examples.js';
+import { TASKS } from './fixtures/tasks.js';
 import { buildSolid } from '../src/geom/solids.js';
 import { evaluate } from '../src/geom/construct.js';
 import { evaluateRound } from '../src/geom/round.js';
@@ -9,7 +9,7 @@ import { solveConds, condsStatus, buildSpec } from '../src/geom/fit.js';
 import { fmtVal } from '../src/math/num.js';
 
 /**
- * Ответы, выведенные вручную (не скопированные из программы). Ключ — начало названия примера;
+ * Ответы, выведенные вручную (не скопированные из программы). Ключ — начало названия задачи;
  * V — объём фигуры, остальное — [вид построения, строка результата, значение].
  */
 const ANSWERS = {
@@ -49,8 +49,8 @@ const ANSWERS = {
   'Куб: сечение, параллельное диагональной': { rows: [['secPar', 'Площадь', '√2'], ['secPar', 'Периметр', '4 + √2'], ['secPar', 'V₂ (часть с вершиной A)', '1/4']] },
 };
 
-for (const ex of EXAMPLES) {
-  test(`пример: ${ex.title}`, () => {
+for (const ex of TASKS) {
+  test(`задача: ${ex.title}`, () => {
     let spec = ex.state.spec;
     const items = ex.state.items, conds = ex.state.conds || [];
     if (conds.length) {
@@ -69,7 +69,7 @@ for (const ex of EXAMPLES) {
     if (ex.steps) assert.ok(items.some((it) => it.id === ex.steps), 'шаги ссылаются на несуществующее построение');
 
     const key = Object.keys(ANSWERS).find((k) => ex.title.startsWith(k));
-    assert.ok(key, 'для примера не записаны ответы — добавьте их в ANSWERS');
+    assert.ok(key, 'для задачи не записаны ответы — добавьте их в ANSWERS');
     const ans = ANSWERS[key];
     if (ans.V) assert.equal(fmtVal(S.volume, S.unit ? S.unit + '³' : ''), ans.V, 'объём фигуры');
     for (const [kind, k, v] of ans.rows || []) {
@@ -83,6 +83,6 @@ for (const ex of EXAMPLES) {
   });
 }
 
-test('ответы записаны только для существующих примеров', () => {
-  for (const k of Object.keys(ANSWERS)) assert.ok(EXAMPLES.some((ex) => ex.title.startsWith(k)), k);
+test('ответы записаны только для существующих задач', () => {
+  for (const k of Object.keys(ANSWERS)) assert.ok(TASKS.some((ex) => ex.title.startsWith(k)), k);
 });

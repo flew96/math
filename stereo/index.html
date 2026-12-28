@@ -7,73 +7,87 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='rgb(27,28,31)' stroke-width='1.6' stroke-linejoin='round'><style>@media (prefers-color-scheme: dark){*{stroke:rgb(236,236,238)}.f{fill:rgb(236,236,238)}}</style><path d='M12 2.5 20.5 7.25v9.5L12 21.5l-8.5-4.75v-9.5zM12 12 3.5 7.25M12 12v9.5'/><path class='f' fill='rgb(27,28,31)' d='M12 12l8.5-4.75v9.5L12 21.5z'/></svg>">
   <link rel="preload" href="../src/ui/fonts/golos-text-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../src/ui/style.css">
+  <link rel="stylesheet" href="../src/ui/stereo.css">
 </head>
-<body>
-  <aside class="side left">
-    <header class="brand">
+<body class="stereo-page">
+  <header class="topbar">
+    <div class="brand">
       <a class="logo" href="../" title="Все разделы" aria-label="Тетрадь — все разделы"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="19" rx="2"/><path d="M4.5 4.5a2 2 0 0 1 2-2h2v19h-2a2 2 0 0 1-2-2z" fill="currentColor"/><path d="M11.5 8.5c.9 5 4.1 5 5 0"/><path d="M11.5 16.5h5"/></svg></a>
-      <div>
-        <h1><a href="../">Тетрадь</a></h1>
-        <p>к ЕГЭ по профильной математике</p>
-      </div>
-      <button id="feedback" class="ghost small" title="Сообщить о баге или предложить улучшение">Баг / идея</button>
-    </header>
+      <h1><a href="../">Тетрадь</a></h1>
+    </div>
     <nav class="tabs" aria-label="Разделы">
       <a href="../stereo/" aria-current="page">Стереометрия <span>№14</span></a>
       <a href="../params/">Параметры <span>№18</span></a>
     </nav>
-    <section>
-      <select id="examples" aria-label="Примеры задач"></select>
-      <div class="filebar">
-        <button id="save-file" title="Сохранить задачу в файл">Сохранить</button>
-        <button id="open-file" title="Открыть сохранённую задачу">Открыть</button>
-        <button id="copy-link" title="Скопировать ссылку на эту задачу">Ссылка</button>
+    <div class="task-acts">
+      <button id="copy-link" class="ghost" title="Скопировать ссылку на эту задачу"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.540l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Ссылка</span></button>
+      <div class="menubox">
+        <button class="ghost" data-menu="file-menu" aria-expanded="false" aria-controls="file-menu"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>Файл</span><svg class="i caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="menu down" id="file-menu" role="group" aria-label="Файл" hidden>
+          <button class="tool" id="save-file">Сохранить задачу</button>
+          <button class="tool" id="open-file">Открыть задачу…</button>
+          <hr>
+          <button class="tool" id="export-png" title="Для документа или сообщения">Чертёж картинкой (PNG)</button>
+          <button class="tool" id="export-svg" title="Для печати и редактирования">Чертёж в векторе (SVG)</button>
+        </div>
         <input id="file" type="file" accept=".json,application/json" hidden>
       </div>
-    </section>
-    <section>
-      <h2>Фигура</h2>
-      <div id="figure"></div>
-      <div id="figure-info"></div>
-    </section>
-    <section>
-      <h2>Построения</h2>
-      <div id="tools"></div>
-    </section>
-  </aside>
+      <button id="feedback" class="ghost" title="Сообщить о баге или предложить улучшение"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H4l2.2-3A8 8 0 1 1 21 12z"/></svg><span>Баг / идея</span></button>
+    </div>
+  </header>
 
-  <main class="stage">
+  <main class="desk">
     <div class="sheet">
-      <div id="hint" class="hint" hidden></div>
       <svg id="view" tabindex="0" role="application" aria-roledescription="чертёж" aria-label="Чертёж фигуры. Стрелки поворачивают его, плюс и минус меняют масштаб, ноль возвращает исходный вид"></svg>
-      <p class="gesture"><span class="by-mouse">Тяните — вращение, колесо — масштаб</span><span class="by-touch">Ведите пальцем — вращение, двумя пальцами — масштаб</span></p>
+      <div id="safe">
+        <div id="hint" class="hint" hidden></div>
+        <div id="idle" class="idle">
+          <p id="start" hidden></p>
+          <p class="gesture"><span class="by-mouse">Тяните — вращение, колесо — масштаб</span><span class="by-touch">Ведите пальцем — вращение, двумя пальцами — масштаб</span></p>
+        </div>
+      </div>
       <div id="toast" class="toast" role="status" hidden></div>
       <div id="sr" class="sr-only" role="status" aria-live="polite"></div>
     </div>
-    <div class="viewbar">
-      <label title="Насколько плотно закрашены грани">Грани
-        <input id="alpha" type="range" min="0" max="0.9" step="0.02">
-      </label>
-      <label><input id="hidden" type="checkbox"> Невидимые линии</label>
-      <label><input id="labels" type="checkbox"> Подписи</label>
-      <div class="acts">
-        <button id="home">Исходный вид</button>
-        <button id="show-net">Развёртка</button>
-        <button id="export-png" title="Сохранить чертёж картинкой PNG — для документа или сообщения">PNG</button>
-        <button id="export-svg" title="Сохранить чертёж в векторе SVG — для печати и редактирования">SVG</button>
+
+    <aside class="side left" aria-label="Фигура">
+      <button id="figure-toggle" class="figure-toggle" title="Фигура и размеры" aria-expanded="false" aria-controls="figure"></button>
+      <div id="figure" hidden></div>
+      <div id="figure-info"></div>
+    </aside>
+
+    <aside class="side right" id="results-panel" aria-label="Результаты" hidden>
+      <header class="row">
+        <h2>Результаты</h2>
+        <button id="clear" class="ghost small">Очистить</button>
+      </header>
+      <div id="results"></div>
+    </aside>
+
+    <div class="dock">
+      <div class="dockgroup history">
+        <button id="undo" class="dockicon" title="Отменить (Ctrl+Z)" aria-label="Отменить"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+        <button id="redo" class="dockicon" title="Повторить (Ctrl+Shift+Z)" aria-label="Повторить"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+      </div>
+      <div id="tools" class="dockgroup tools" role="toolbar" aria-label="Построения"></div>
+      <div class="dockgroup viewtools">
+        <div class="menubox">
+          <button class="dockicon wide" data-menu="view-menu" aria-expanded="false" aria-controls="view-menu" title="Что показывать на чертеже"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Вид</span></button>
+          <div class="menu end viewmenu" id="view-menu" role="group" aria-label="Вид чертежа" hidden>
+            <label title="Насколько плотно закрашены грани">Грани <input id="alpha" type="range" min="0" max="0.9" step="0.02"></label>
+            <label>Невидимые линии <input id="hidden" type="checkbox"></label>
+            <label>Подписи <input id="labels" type="checkbox"></label>
+          </div>
+        </div>
+        <button id="show-net" class="dockicon wide" title="Развёртка поверхности"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6v18H9zM3 9h18v6H3z"/></svg><span>Развёртка</span></button>
+        <span class="zoom">
+          <button id="zoom-out" class="dockicon" title="Отдалить (−)" aria-label="Отдалить"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+          <button id="zoom-in" class="dockicon" title="Приблизить (+)" aria-label="Приблизить"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+        </span>
+        <button id="home" class="dockicon" title="Исходный вид (0)" aria-label="Исходный вид"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
       </div>
     </div>
   </main>
-
-  <aside class="side right">
-    <header class="row">
-      <h2>Результаты</h2>
-      <button id="undo" class="ghost small" title="Ctrl+Z">Отменить</button>
-      <button id="redo" class="ghost small" title="Ctrl+Shift+Z">Повторить</button>
-      <button id="clear" class="ghost small">Очистить</button>
-    </header>
-    <div id="results"></div>
-  </aside>
 
   <dialog id="net" aria-labelledby="net-title">
     <header class="row">

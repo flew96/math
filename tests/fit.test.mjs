@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultSpec } from '../src/geom/solids.js';
 import { solveConds } from '../src/geom/fit.js';
-import { EXAMPLES } from '../src/ui/examples.js';
+import { TASKS } from './fixtures/tasks.js';
 
 const cube = (a = '2') => ({ ...defaultSpec('cube'), p: { ...defaultSpec('cube').p, a } });
 const volume = (text, unknown = 'a') => ({ id: 'c1', key: 'figure|volume', deg: 3, text, unknown, target: { src: 'figure', key: 'volume' } });
@@ -33,7 +33,7 @@ test('подбор: условие не выполняется ни при ка�
 });
 
 test('подбор: несовместные условия с двумя неизвестными', () => {
-  const ex = EXAMPLES.find((e) => e.title.startsWith('Пирамида SABCD'));
+  const ex = TASKS.find((e) => e.title.startsWith('Пирамида SABCD'));
   const { spec, items, conds } = structuredClone(ex.state);
   conds[0].text = '1000000';
   assert.match(solveConds(spec, items, conds).error, /Не удалось найти размеры/);
