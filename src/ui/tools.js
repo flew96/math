@@ -1,9 +1,11 @@
-// Инструменты: панель кнопок, подсказка с шагами и клики по чертежу
+// Инструменты: панель под чертежом, подсказка с шагами и клики по чертежу
 import { roundToolGroups } from '../geom/round.js';
 import { $, app, ui, view, refresh, toolsNow, commit, newId, nextColor, addPoint } from './store.js';
 import { snapPick } from './scene.js';
 import { announce } from './notify.js';
 import { esc } from './util.js';
+import { legend, legendShape } from './icons.js';
+import { menuOpen } from './menus.js';
 
 const TOOL_GROUPS = [
   ['Точки', ['point', 'ratio', 'center', 'centroid', 'linePlane']],
@@ -83,13 +85,28 @@ view.onHover = (x, y) => {
 
 export function renderTools() {
   const TOOLS = toolsNow();
-  $('#tools').innerHTML = groupsNow().map(([title, names]) => `<div class="group"><h4>${title}</h4>${names.map((n) => `<button class="tool${ui.tool === n ? ' on' : ''}" data-tool="${n}" aria-pressed="${ui.tool === n}">${esc(TOOLS[n].title)}</button>`).join('')}</div>`).join('');
+  const html = groupsNow().map(([title, names], i) => {
+    const id = `tools-${i}`, open = menuOpen(id), on = names.includes(ui.tool);
+    // знак группы — как у её построений; у точек выразительнее «точка на отрезке», у измерений — угол
+    const sign = names.includes('ratio') ? 'ratio' : names.includes('angleLL') ? 'angle' : legendShape(names[0]);
+    return `<div class="toolgroup"><button class="dockbtn${on ? ' on' : ''}" data-menu="${id}" aria-expanded="${open}" aria-controls="${id}">${legend(sign)}<span>${title.split(' ')[0]}</span></button>`
+      + `<div class="menu" id="${id}" role="group" aria-label="${title}"${open ? '' : ' hidden'}><h4>${title}</h4>${names.map((n) => `<button class="tool${ui.tool === n ? ' on' : ''}" data-tool="${n}" aria-pressed="${ui.tool === n}">${legend(legendShape(n))}${esc(TOOLS[n].title)}</button>`).join('')}</div></div>`;
+  }).join('');
+  if (html === renderTools.html) return; // не пересоздаём кнопки зря: на них может стоять фокус
+  renderTools.html = html;
+  const focused = document.activeElement?.closest?.('#tools [data-menu]')?.dataset.menu;
+  $('#tools').innerHTML = html;
+  if (focused) $(`#tools [data-menu="${focused}"]`)?.focus();
 }
 
 let hintSaid = ''; // подсказку озвучиваем, только когда она изменилась
 export function renderHint() {
   const el = $('#hint');
   const tool = ui.tool && toolsNow()[ui.tool];
+  // без инструмента на том же месте — с чего начать или как вращать чертёж
+  $('#idle').hidden = !!tool;
+  $('#start').hidden = app.state.items.length > 0;
+  $('#start').textContent = `Выберите построение под чертежом и кликайте по ${app.solid.round ? 'окружностям и образующим' : 'вершинам, рёбрам и граням'}`;
   if (!tool) { ui.tool = null; el.hidden = true; hintSaid = ''; return; }
   const chips = ui.picked.map((r) => `<span class="chip">${esc(app.ctx.points.get(r)?.name ?? '?')}</span>`).join('');
   let what = esc(tool.hint || ''), said = `${tool.title}. ${tool.hint || ''}`;

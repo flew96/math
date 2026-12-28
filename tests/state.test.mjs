@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { validState, encodeState, decodeState, packState, packHistory, unpackHistory, VERSION } from '../src/ui/state.js';
 import { issueUrl, publicLink, SITE } from '../src/ui/feedback.js';
 import { cutSolid } from '../src/ui/cut.js';
-import { EXAMPLES } from '../src/ui/examples.js';
+import { TASKS } from './fixtures/tasks.js';
 
-const ex = (i) => structuredClone(EXAMPLES[i].state);
+const ex = (i) => structuredClone(TASKS[i].state);
 
 test('ссылка на задачу: кодирование и раскодирование без потерь', () => {
-  for (const e of EXAMPLES) {
+  for (const e of TASKS) {
     const s = validState(structuredClone(e.state)).state;
     const back = decodeState(encodeState(s));
     assert.equal(back.dropped, 0);
@@ -45,7 +45,7 @@ test('испорченные построения выбрасываются в�
 });
 
 test('условия на выброшенные построения отбрасываются', () => {
-  const s = ex(EXAMPLES.findIndex((e) => e.state.conds?.length));
+  const s = ex(TASKS.findIndex((e) => e.state.conds?.length));
   const n = s.conds.length;
   s.items = s.items.filter((it) => it.id !== s.conds[0].target.id);
   s.conds.push({ junk: true });
@@ -107,7 +107,7 @@ test('испорченные поля фигуры из ссылки замен�
 });
 
 test('история отмены: упаковка, проверка при загрузке, ограничение размера', () => {
-  const snaps = EXAMPLES.slice(0, 4).map((e) => JSON.stringify(validState(structuredClone(e.state)).state));
+  const snaps = TASKS.slice(0, 4).map((e) => JSON.stringify(validState(structuredClone(e.state)).state));
   const back = unpackHistory(packHistory(snaps.slice(0, 3), snaps.slice(3), 1e6));
   assert.deepEqual(back, { past: snaps.slice(0, 3), future: snaps.slice(3) });
   // не влезает — уходят самые старые шаги назад

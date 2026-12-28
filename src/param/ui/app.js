@@ -6,7 +6,6 @@ import { countText, countWord, answer, ordered, rangeText, tile, snapIn } from '
 import { nice, approx } from '../nice.js';
 import { Plot, countVar, countAt } from './plot.js';
 import { sweepInBackground, planeInBackground } from './bg.js';
-import { EXAMPLES } from './examples.js';
 import { ISSUES } from '../../ui/feedback.js';
 
 const $ = (s) => document.querySelector(s);
@@ -16,13 +15,12 @@ const SUB = '₀₁₂₃₄₅₆₇₈₉';
 const sub = (k) => String(k).split('').map((d) => SUB[d]).join('');
 
 const st = {
-  eq: EXAMPLES[0].eq, cons: EXAMPLES[0].cons, a: 2, aText: '2', amin: -10, amax: 10,
-  mode: 'y', q: { ...EXAMPLES[0].q }, task: EXAMPLES[0].text,
+  eq: '|x^2 - 4x| = a', cons: '', a: 2, aText: '2', amin: -10, amax: 10,
+  mode: 'y', q: { op: 'eq', n: 3 },
 };
 let P = null, now = null, segments = null, sweeping = false;
 let period = null; // { T, text } — задача периодична по a, segments — один период
 let partial = false; // разбору не хватило вычислений (sweep: budget) — ответ может быть неточным
-let showCase = false; // только что выбрали пример: когда разбор готов, поставить a, при котором выполнено условие
 const sys = () => !!P?.system;
 
 // ───────────────────────────── состояние: ссылка и память ─────────────────────────────
@@ -30,7 +28,7 @@ const sys = () => !!P?.system;
 function fromHash() {
   if (!location.hash.startsWith('#e=')) return null;
   const h = new URLSearchParams(location.hash.slice(1));
-  const s = { eq: h.get('e') || '', cons: h.get('c') || '', task: '' };
+  const s = { eq: h.get('e') || '', cons: h.get('c') || '' };
   const a = Number(h.get('a'));
   if (h.has('a') && Number.isFinite(a)) { s.a = a; s.aText = h.get('at') || approx(a, 4); }
   if (h.get('q')) { const [op, n] = h.get('q').split(':'); s.q = { op, n: Number(n) || 0 }; }
@@ -162,13 +160,6 @@ async function runSweep() {
   period = r.period || null;
   partial = !!r.partial;
   plot.setSegments(segments, period);
-  if (showCase) {
-    showCase = false;
-    const rows = ordered(segments, period).filter((row) => PRED[st.q.op](Number(st.q.n) || 0)(row.count));
-    const row = rows.find((x) => !x.single && Number.isFinite(x.lo) && Number.isFinite(x.hi)) || rows[0];
-    if (row) setA(row.pick, row.single ? row.atText : null);
-    plot.fitAll(); plot.draw(); requestPlane();
-  }
   // теперь известны особые a — окно плоскости (x; a) можно подогнать под них
   if (!plot.touched.xa) { plot.fit('xa'); plot.draw(); requestPlane(); }
   renderAll();
@@ -373,8 +364,6 @@ for (const id of ['eq', 'cons']) {
   $(`#${id}`).addEventListener('input', (e) => {
     st[id] = e.target.value;
     if (id === 'eq') fitEq();
-    st.task = '';
-    $('#task').hidden = true;
     document.body.classList.add('typing');
     clearTimeout(previewing);
     previewing = setTimeout(showParsed, 120);
@@ -450,25 +439,6 @@ $('#q-copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(text); toast('Ответ скопирован'); } catch { window.prompt('Скопируйте ответ:', text); }
 });
 
-const ex = $('#examples');
-ex.innerHTML = '<option value="">Примеры задач…</option>' + EXAMPLES.map((e, i) => `<option value="${i}">${esc(e.title)}</option>`).join('');
-ex.addEventListener('change', () => {
-  const e = EXAMPLES[+ex.value];
-  ex.value = '';
-  if (!e) return;
-  stopPlay();
-  Object.assign(st, { eq: e.eq, cons: e.cons, q: { ...e.q }, task: e.text });
-  showCase = true;
-  $('#eq').value = st.eq; $('#cons').value = st.cons;
-  fitEq();
-  renderTask();
-  compile(); save();
-});
-function renderTask() {
-  $('#task').hidden = !st.task;
-  $('#task').textContent = st.task || '';
-}
-
 $('#export-png').addEventListener('click', async () => {
   const blob = await plot.png();
   const a = document.createElement('a');
@@ -496,7 +466,6 @@ fitEq();
 $('#a-val').value = st.aText;
 syncRange();
 $('#a-range').value = st.a;
-renderTask();
 compile();
 
 // ссылку на задачу открыли, когда страница уже открыта: меняется только «#…»
@@ -509,5 +478,5 @@ window.addEventListener('hashchange', () => {
   $('#eq').value = st.eq; $('#cons').value = st.cons; $('#a-val').value = st.aText;
   st.amin = Math.min(st.amin, Math.floor(st.a)); st.amax = Math.max(st.amax, Math.ceil(st.a));
   syncRange(); $('#a-range').value = st.a;
-  fitEq(); renderTask(); compile(); save();
+  fitEq(); compile(); save();
 });

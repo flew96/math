@@ -8,6 +8,61 @@ const f1 = (x) => x.toFixed(1);
 const f2 = (x) => x.toFixed(2);
 
 export const HOME = { yaw: -1.12, pitch: 0.36 };
+const LABEL_PAD = 26, EDGE_PAD = 10; // поля вокруг фигуры: для подписей вершин и до края листа
+const calm = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/** Центр наименьшего круга, в который помещаются точки (x; y): он задан двумя или тремя из них */
+function circleCenter(pts) {
+  let best = [0, 0], least = Infinity;
+  const attempt = (x, y) => {
+    const r = Math.max(...pts.map((p) => Math.hypot(p[0] - x, p[1] - y)));
+    if (r < least - 1e-12) { least = r; best = [x, y]; }
+  };
+  pts.forEach(([ax, ay], i) => pts.slice(i + 1).forEach(([bx, by], j) => {
+    attempt((ax + bx) / 2, (ay + by) / 2);
+    for (const [cx, cy] of pts.slice(i + j + 2)) {
+      const ux = bx - ax, uy = by - ay, vx = cx - ax, vy = cy - ay, D = 2 * (ux * vy - uy * vx), u = ux * ux + uy * uy, v = vx * vx + vy * vy;
+      if (Math.abs(D) > 1e-9 * (u + v)) attempt(ax + (vy * u - uy * v) / D, ay + (ux * v - vx * u) / D);
+    }
+  }));
+  return best;
+}
+
+/**
+ * Габариты сцены, от которых зависит масштаб. pivot — середина фигуры: она ставится в центр свободного места.
+ * halfW, halfH — сколько фигура занимает в стороны и по высоте при исходном наклоне и любом повороте вокруг
+ * вертикали; radius — при любом повороте вообще; lines и balls — докуда достают построения: точки и прямые
+ * (продолжения рёбер бывают очень далеко) и сферы с окружностями.
+ */
+export function bounds(S) {
+  // у отсечённой фигуры меряем целую: масштаб не должен прыгать, когда часть убрали
+  const figure = S.ghostEdges ? S.ghostEdges.flat() : S.verts;
+  const s = Math.sin(HOME.pitch), c = Math.cos(HOME.pitch);
+  let pivot = [0, 0, 0], halfW, halfH, radius;
+  if (S.round) {
+    const R = S.round, rho = Math.max(R.r0, R.r1);
+    halfW = R.ball ? R.R : rho;
+    halfH = R.ball ? R.R : Math.max(s * R.r0 - c * R.z0, s * R.r1 + c * R.z1);
+    radius = S.radius;
+  } else {
+    const z = figure.map((v) => v[2]);
+    pivot = [...circleCenter(figure), (Math.min(...z) + Math.max(...z)) / 2];
+    const rel = figure.map((v) => sub(v, pivot));
+    halfW = Math.max(...rel.map((v) => Math.hypot(v[0], v[1])));
+    halfH = Math.max(...rel.map((v) => s * Math.hypot(v[0], v[1]) + c * Math.abs(v[2])));
+    radius = Math.max(...rel.map((v) => Math.hypot(...v)));
+  }
+  let lines = 0, balls = 0;
+  const far = (p) => { lines = Math.max(lines, Math.hypot(...sub(p, pivot))); };
+  for (const p of S.points || []) far(p.p);
+  for (const p of S.ahead || []) far(p);
+  for (const L of S.layers) {
+    for (const g of L.segs || []) { far(g.a); far(g.b); }
+    for (const l of L.labels || []) far(l.p);
+    for (const q of [...(L.spheres || []), ...(L.circs || [])]) balls = Math.max(balls, Math.hypot(...sub(q.c, pivot)) + (q.r ?? q.rho));
+  }
+  return { key: String(figure) + (S.round ? JSON.stringify(S.round) : ''), pivot, halfW, halfH, radius, lines, balls };
+}
 
 export class View {
   constructor(svg) {
@@ -16,12 +71,37 @@ export class View {
     this.scene = null;
     this.opts = { alpha: 0.1, hidden: true, labels: true };
     this.preview = null;
+    this._ease = 1;
+    this.insets = { left: 0, right: 0, top: 0, bottom: 0 }; // что на листе занято панелями
     this.onPick = null; this.onHover = null;
     this._bind();
     new ResizeObserver(() => this.invalidate()).observe(svg);
   }
 
-  setScene(scene) { this.scene = scene; this.invalidate(); }
+  setScene(scene) {
+    const was = this._bounds, before = was && this.frame().sc;
+    this._bounds = bounds(scene);
+    this.scene = scene;
+    this._ease = 1;
+    // та же фигура, но построение вышло за неё — чертёж отъезжает плавно, иначе точка рывком уезжает из-под курсора
+    if (was?.key === this._bounds.key && !calm()) this._easeFrom(before / this.frame().sc);
+    this.invalidate();
+  }
+
+  _easeFrom(k) {
+    if (this._easing) cancelAnimationFrame(this._easing);
+    this._easing = 0;
+    if (Math.abs(k - 1) < 1e-3) return;
+    this._ease = k;
+    const t0 = performance.now();
+    const step = (now) => {
+      const t = Math.max(0, Math.min(1, (now - t0) / 260));
+      this._ease = k + (1 - k) * t * t * (3 - 2 * t);
+      this.render();
+      this._easing = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    this._easing = requestAnimationFrame(step);
+  }
 
   invalidate() {
     if (this._raf) return;
@@ -35,10 +115,23 @@ export class View {
 
   frame() {
     const box = this.svg.getBoundingClientRect();
-    const w = box.width || 800, h = box.height || 600;
-    const sc = (Math.min(w, h) * 0.34 * this.zoom) / (this.scene?.radius || 1);
-    return { w, h, cx: w / 2, cy: h / 2, sc, ...this.basis() };
+    const w = box.width || 800, h = box.height || 600, B = this._bounds, axes = this.basis();
+    const I = this.insets, x = (I.left + w - I.right) / 2, y = (I.top + h - I.bottom) / 2;
+    if (!B) return { w, h, cx: x, cy: y, sc: 1, ...axes };
+    // в исходном наклоне фигура целиком между панелями, при любом другом повороте — целиком на листе
+    const halfW = x - I.left, halfH = y - I.top;
+    const home = Math.min((halfW - LABEL_PAD) / B.halfW, (halfH - LABEL_PAD) / B.halfH);
+    const sheet = (Math.min(x, w - x, y, h - y) - EDGE_PAD) / B.radius;
+    // построения шире фигуры — тоже между панелями, но не ценой крошечной фигуры: сферы важнее далёких следов
+    const least = (Math.min(w, h) * 0.34) / this.scene.radius;
+    const built = (reach, floor) => (reach > B.radius * 1.001 ? Math.max((Math.min(halfW, halfH) - EDGE_PAD) / reach, floor) : Infinity);
+    const fit = Math.max(Math.min(home, sheet, built(B.lines, least), built(B.balls, least * 0.6)), least / 3); // в тесном окне лучше мелко, чем никак
+    const sc = fit * this._ease * this.zoom;
+    // (cx, cy) — где на экране начало координат сцены; середина фигуры попадает в (x, y)
+    return { w, h, cx: x - dot(B.pivot, axes.r) * sc, cy: y + dot(B.pivot, axes.u) * sc, sc, ...axes };
   }
+
+  zoomBy(k) { this.zoom = Math.max(0.3, Math.min(6, this.zoom * k)); this.invalidate(); }
 
   /** Точка закрыта фигурой, если луч к наблюдателю проходит через её внутренность */
   hiddenAt(p, d) {
@@ -375,7 +468,7 @@ export class View {
     let dy = (yaw - y0) % (2 * Math.PI);
     if (dy > Math.PI) dy -= 2 * Math.PI;
     if (dy < -Math.PI) dy += 2 * Math.PI;
-    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    if (calm()) {
       this.yaw = y0 + dy; this.pitch = pitch; this.invalidate();
       return;
     }
@@ -425,7 +518,7 @@ export class View {
         this.stopAnimation();
         const [a, b] = [...ptrs.values()];
         const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
-        if (pinch) this.zoom = Math.max(0.3, Math.min(6, (this.zoom * dist) / pinch));
+        if (pinch) this.zoomBy(dist / pinch);
         pinch = dist;
       } else {
         const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
@@ -452,8 +545,8 @@ export class View {
       const step = Math.PI / 12;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { this.stopAnimation(); this.yaw += e.key === 'ArrowLeft' ? step : -step; }
       else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { this.stopAnimation(); this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch + (e.key === 'ArrowDown' ? step : -step))); }
-      else if (e.key === '+' || e.key === '=') this.zoom = Math.min(6, this.zoom * 1.2);
-      else if (e.key === '-' || e.key === '_') this.zoom = Math.max(0.3, this.zoom / 1.2);
+      else if (e.key === '+' || e.key === '=') this.zoomBy(1.2);
+      else if (e.key === '-' || e.key === '_') this.zoomBy(1 / 1.2);
       else if (e.key === '0') { this.zoom = 1; this.animateTo(HOME.yaw, HOME.pitch); }
       else return;
       e.preventDefault();
@@ -463,8 +556,7 @@ export class View {
     });
     svg.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.zoom = Math.max(0.3, Math.min(6, this.zoom * Math.exp(-e.deltaY * 0.0012)));
-      this.invalidate();
+      this.zoomBy(Math.exp(-e.deltaY * 0.0012));
     }, { passive: false });
   }
 }

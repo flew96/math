@@ -1,12 +1,12 @@
-// Готовые задачи. Вершины нумеруются по порядку: основание A, B, C…, затем верхнее основание или вершина S.
-import { defaultSpec } from '../geom/solids.js';
+// Проверочные задачи по стереометрии для тестов. Вершины нумеруются по порядку: основание A, B, C…, затем верхнее основание или вершина S.
+import { defaultSpec } from '../../src/geom/solids.js';
 
 const spec = (kind, extra = {}, p = {}) => ({ ...defaultSpec(kind), ...extra, p: { ...defaultSpec(kind).p, ...p } });
 const ratio = (id, name, a, b, m = '1', n = '1') => ({ id, kind: 'point', name, color: 0, def: { t: 'ratio', a: 'v' + a, b: 'v' + b, m, n } });
 const v = (...ids) => ids.map((i) => 'v' + i);
 const onRim = (id, name, ang, base = 0) => ({ id, kind: 'point', name, color: 0, def: { t: 'circ', base, ang } });
 
-export const EXAMPLES = [
+export const TASKS = [
   {
     title: 'Куб: сечение через середины трёх рёбер',
     state: {

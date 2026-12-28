@@ -1,0 +1,160 @@
+/*
+  Стереометрия: чертёж во весь экран, всё остальное лежит поверх листа.
+  Слева — фигура, справа — результаты (появляются с первым построением), снизу — инструменты.
+  Свободное место между ними размечает #safe: по нему View ставит и масштабирует фигуру. Оно не зависит
+  от того, открыта ли правая панель, — иначе чертёж прыгал бы под курсором посреди построения.
+*/
+.stereo-page { --left: 304px; --right: 392px; --gap: 12px; display: flex; flex-direction: column; overflow: hidden; }
+
+/* ── стол: лист, панели, инструменты ── */
+.desk {
+  flex: 1; min-height: 0; position: relative; display: grid;
+  grid-template: minmax(0, 1fr) auto / var(--left) minmax(0, 1fr) var(--right);
+}
+.desk > .sheet { grid-area: 1 / 1 / -1 / -1; }
+#safe {
+  position: absolute; inset: 76px calc(var(--right) + var(--gap)) 84px calc(var(--left) + var(--gap));
+  pointer-events: none;
+}
+.desk > .side {
+  z-index: 1; grid-row: 1; align-self: start; max-height: calc(100% - var(--gap)); margin-top: var(--gap);
+  border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); gap: 12px;
+}
+.desk > .left { grid-column: 1; margin-left: var(--gap); padding: 8px; }
+.desk > .right { grid-column: 3; margin-right: var(--gap); padding: 12px; }
+.desk > .side[hidden] { display: none; }
+.desk > .right .row { padding-left: 4px; }
+
+/* ── фигура одной строкой ── */
+.figure-toggle {
+  flex: none; width: 100%; justify-content: flex-start; gap: 12px; padding: 8px; text-align: left; border-color: transparent; background: transparent;
+}
+.figure-toggle:active:not(:disabled) { transform: none; }
+.figure-toggle .solid { flex: none; }
+.sum { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sum b { font: 600 15px/20px var(--ui); }
+.sum small { font-size: 12px; line-height: 17px; color: var(--muted); overflow-wrap: anywhere; }
+.figure-toggle > .i { color: var(--muted); transition: transform 160ms var(--ease); }
+.figure-toggle[aria-expanded=true] > .i { transform: rotate(90deg); }
+#figure { padding: 4px 8px 0; }
+#figure[hidden] { display: none; }
+.stereo-page #figure-info { margin: 0; padding: 12px 8px 8px; }
+.stereo-page .given .field span { white-space: nowrap; }
+
+/* ── подсказки над чертежом ── */
+.hint, .idle { position: absolute; top: -60px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 100%; }
+.hint {
+  z-index: 2; pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
+  padding: 8px 8px 8px 16px; animation: hint-in 220ms var(--ease);
+}
+.hint[hidden], .idle[hidden] { display: none; }
+.hint strong { font-weight: 600; }
+.hint b { font-weight: 500; }
+.hint .count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hint .how { flex-basis: 100%; order: 9; }
+.hint button { margin-left: auto; }
+.hint button kbd { margin-right: -4px; }
+.chip { font: 500 15px/20px var(--math); color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 0 8px; }
+.idle { text-align: center; font-size: 14px; line-height: 20px; color: var(--ink-2); text-wrap: balance; }
+.idle .gesture { position: static; }
+@keyframes hint-in { from { opacity: 0; transform: translate(-50%, -8px); } }
+
+/* ── панель инструментов ── */
+.dock {
+  grid-area: 2 / 1 / 3 / -1; z-index: 2; pointer-events: none; padding: var(--gap);
+  display: grid; grid-template-columns: calc(var(--left) - var(--gap)) minmax(0, 1fr) calc(var(--right) - var(--gap)); align-items: center;
+}
+.dockgroup {
+  pointer-events: auto; display: flex; align-items: center; gap: 2px; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+}
+/* колонки те же, что у панелей: инструменты стоят ровно под фигурой */
+.history { justify-self: start; }
+.tools { justify-self: center; }
+.viewtools { justify-self: end; }
+.dock button.dockbtn, .dock button.dockicon {
+  border-color: transparent; background: transparent; color: var(--ink-2); border-radius: 10px;
+}
+.dock button.dockbtn { flex-direction: column; gap: 3px; min-height: 50px; min-width: 76px; padding: 4px 10px; font-size: 12px; line-height: 16px; }
+.dockbtn .legend { width: 22px; height: 22px; color: var(--ink); }
+.dock button.dockicon { min-width: 36px; min-height: 36px; padding: 0 9px; }
+.dock button.dockicon.wide { padding: 0 12px 0 10px; }
+.dock :is(.dockbtn, .dockicon):hover:not(:disabled) { background: var(--raised); color: var(--ink); }
+.dock :is(.dockbtn, .dockicon)[aria-expanded=true] { background: var(--raised); color: var(--ink); }
+.dock .dockbtn.on, .dock .dockbtn.on:hover { background: var(--accent-soft); color: var(--accent); }
+.dockbtn.on .legend { color: var(--accent); }
+.zoom { display: flex; gap: 2px; }
+
+/* ── выпадающие списки ── */
+.menubox, .toolgroup { position: relative; }
+.menu {
+  position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); z-index: 6; width: max-content; min-width: 200px; max-width: min(340px, 92vw);
+  padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+  animation: menu-in 160ms var(--ease);
+}
+.menu[hidden] { display: none; }
+.menu.down { bottom: auto; top: calc(100% + 8px); left: auto; right: 0; transform: none; animation-name: menu-in-down; }
+.menu.end { left: auto; right: 0; transform: none; animation-name: menu-in-end; }
+.menu h4 { font: 500 12px/16px var(--ui); color: var(--muted); padding: 6px 10px 6px; }
+.menu .tool { min-height: 36px; padding: 6px 10px; gap: 10px; white-space: nowrap; }
+.menu .tool .legend { width: 18px; height: 18px; color: var(--ink-2); }
+.menu .tool.on .legend { color: var(--accent); }
+.menu hr { border: none; border-top: 1px solid var(--line); margin: 6px 10px; }
+.viewmenu label { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 36px; padding: 0 10px; font-size: 14px; border-radius: 8px; cursor: pointer; }
+.viewmenu label:hover { background: var(--raised); }
+.viewmenu input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.viewmenu #alpha { width: 110px; }
+@keyframes menu-in { from { opacity: 0; transform: translate(-50%, 6px); } }
+@keyframes menu-in-end { from { opacity: 0; transform: translateY(6px); } }
+@keyframes menu-in-down { from { opacity: 0; transform: translateY(-6px); } }
+
+.stereo-page .toast { bottom: 96px; }
+
+/* ── ноутбук: подписи крайних кнопок прячем, инструменты остаются подписанными ── */
+@media (max-width: 1240px) {
+  .stereo-page { --left: 284px; --right: 372px; }
+  .dockicon.wide span { display: none; }
+  .dock button.dockicon.wide { padding: 0 9px; }
+  .dock button.dockbtn { min-width: 64px; padding: 4px 6px; }
+}
+
+@media (max-width: 1200px) {
+  .dock { display: flex; justify-content: space-between; gap: 8px; }
+}
+
+/* ── телефон и планшет: лист сверху, под ним инструменты, дальше панели обычным потоком ── */
+@media (max-width: 980px) {
+  .stereo-page { --gap: 8px; height: auto; overflow: visible; }
+  .desk { display: flex; flex-direction: column; }
+  .desk > .sheet { flex: none; height: 56vh; height: 56svh; min-height: 300px; }
+  #safe { inset: 64px 0 0; }
+  .hint, .idle { top: -56px; }
+  .hint { width: calc(100% - 16px); max-width: none; padding: 6px 6px 6px 12px; font-size: 13px; line-height: 18px; }
+  .hint button { min-height: 28px; }
+  .idle { width: 100%; padding: 0 12px; font-size: 13px; line-height: 18px; }
+  .idle .gesture { display: block; }
+  .desk > .side { max-height: none; margin: 0 var(--gap) var(--gap); box-shadow: none; }
+  .desk > .right { order: 2; }
+  .desk > .left { order: 3; }
+
+  .dock { order: 1; flex-wrap: wrap; padding: var(--gap); }
+  .dockgroup { box-shadow: none; }
+  .tools { order: -1; flex: 1 0 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); position: relative; }
+  .toolgroup { position: static; }
+  .dock button.dockbtn { width: 100%; min-width: 0; min-height: 52px; padding: 4px 2px; }
+  .dock button.dockicon { min-width: 44px; min-height: 44px; }
+  .tools .menu { left: 0; right: 0; width: auto; max-width: none; transform: none; animation-name: menu-in-end; }
+  .menu .tool, .viewmenu label { min-height: 44px; }
+  .zoom { display: none; } /* двумя пальцами удобнее */
+  .stereo-page .toast { position: fixed; bottom: 16px; width: max-content; }
+}
+/* телефон боком: лист и так низкий — оставляем в подсказке самое нужное */
+@media (max-width: 980px) and (max-height: 520px) {
+  .hint .how { display: none; }
+  .desk > .sheet { height: 76svh; min-height: 240px; }
+}
+/* без клавиатуры подсказка про Esc не нужна */
+@media (hover: none) { .hint .esc { display: none; } }
+/* рамка фокуса вокруг всего листа — только с клавиатуры (браузер по умолчанию рисует её у svg и после клика) */
+#view:focus:not(:focus-visible) { outline: none; }

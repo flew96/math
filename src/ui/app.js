@@ -1,11 +1,11 @@
 // Точка входа: загрузка задачи, пересчёт и перерисовка, отмена и повтор, файлы, ссылки, клавиши.
-// Панели живут в своих модулях: figure.js, tools.js, results.js, conditions.js; общее состояние — в store.js.
+// Панели живут в своих модулях: figure.js, tools.js, results.js, conditions.js; выпадающие списки — menus.js;
+// общее состояние — в store.js.
 import { buildSolid, defaultSpec, KINDS, BASES } from '../geom/solids.js';
 import { buildSpec } from '../geom/fit.js';
 import { HOME } from './view.js';
 import { netSvg } from './net.js';
-import { EXAMPLES } from './examples.js';
-import { esc, floatPlanes } from './util.js';
+import { floatPlanes } from './util.js';
 import { toFloat } from '../math/vec.js';
 import { validState, encodeState as encodeTask, decodeState, packState, packHistory, unpackHistory } from './state.js';
 import { publicLink, issueUrl } from './feedback.js';
@@ -17,14 +17,13 @@ import { renderResults, traceOf, traces } from './results.js';
 import { solveIfNeeded, updateDeps } from './conditions.js';
 import { download, exportSvg, exportPng } from './export.js';
 import { announce, toast } from './notify.js';
+import './menus.js';
 
 const STORE = 'facets.v1', HISTORY = 'facets.v1.history';
 const HISTORY_CHARS = 1_000_000; // localStorage вмещает около 5 млн символов на сайт
 
-const freshState = (ex) => validState(structuredClone(ex.state)).state;
-
 const linked = fromHash(), stored = load();
-app.state = linked || stored || freshState(EXAMPLES[0]);
+app.state = linked || stored || validState({ spec: defaultSpec('cube'), items: [] }).state;
 restoreHistory();
 
 /**
@@ -150,6 +149,8 @@ alpha.addEventListener('input', () => { app.state.opts.alpha = +alpha.value; vie
 hidden.addEventListener('change', () => { app.state.opts.hidden = hidden.checked; view.invalidate(); save(); });
 labels.addEventListener('change', () => { app.state.opts.labels = labels.checked; view.invalidate(); save(); });
 $('#home').addEventListener('click', () => { view.zoom = 1; view.animateTo(HOME.yaw, HOME.pitch); });
+$('#zoom-in').addEventListener('click', () => view.zoomBy(1.25));
+$('#zoom-out').addEventListener('click', () => view.zoomBy(1 / 1.25));
 $('#undo').addEventListener('click', undo);
 $('#redo').addEventListener('click', redo);
 $('#clear').addEventListener('click', () => { if (!app.state.items.length) return; commit(); app.state.items = []; app.state.conds = app.state.conds.filter((c) => c.target.src !== 'item'); resetUi(); refresh(true); });
@@ -157,16 +158,6 @@ $('#show-net').addEventListener('click', showNet);
 $('#net-close').addEventListener('click', () => $('#net').close());
 $('#export-svg').addEventListener('click', exportSvg);
 $('#export-png').addEventListener('click', exportPng);
-
-const exSel = $('#examples');
-exSel.innerHTML = '<option value="">Примеры задач…</option>' + EXAMPLES.map((ex, i) => `<option value="${i}">${esc(ex.title)}</option>`).join('');
-exSel.addEventListener('change', () => {
-  const ex = EXAMPLES[+exSel.value];
-  exSel.value = '';
-  if (!ex) return;
-  replaceState({ ...freshState(ex), opts: app.state.opts });
-  if (ex.steps) { ui.steps = { id: ex.steps, k: 0 }; refresh(); }
-});
 
 $('#save-file').addEventListener('click', () => download('задача.facets.json', JSON.stringify(packState(app.state), null, 2), 'application/json'));
 $('#open-file').addEventListener('click', () => $('#file').click());
@@ -218,6 +209,15 @@ document.addEventListener('keydown', (e) => {
     refresh();
   }
 });
+
+// Панели лежат поверх листа, а фигура должна стоять в свободном месте: его размечает #safe (stereo.css)
+function measureInsets() {
+  const a = $('#view').getBoundingClientRect(), b = $('#safe').getBoundingClientRect();
+  view.insets = { left: b.left - a.left, right: a.right - b.right, top: b.top - a.top, bottom: a.bottom - b.bottom };
+  view.invalidate();
+}
+new ResizeObserver(measureInsets).observe($('#safe'));
+measureInsets();
 
 syncViewControls();
 refresh(true);

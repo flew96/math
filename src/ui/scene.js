@@ -24,7 +24,7 @@ export function buildScene({ solid, ctx, items, steps, picked: pickedRefs, trace
   const planes = floatPlanes(solid, verts);
   const colorOf = (id) => COLORS[(items.find((it) => it.id === id)?.color ?? 0) % COLORS.length];
   const layers = [];
-  let hiddenNames = null, building = null;
+  let hiddenNames = null, building = null, ahead = [];
   for (const it of items) {
     const res = ctx.results.get(it.id), dr = res.draw;
     if (it.hide || !dr) continue;
@@ -33,6 +33,8 @@ export function buildScene({ solid, ctx, items, steps, picked: pickedRefs, trace
     if (tr) {
       // показываем построение только до текущего шага
       const upTo = tr.slice(0, steps.k + 1), cur = upTo.at(-1);
+      // точки всех шагов сразу: чертёж выбирает масштаб один раз и не прыгает при листании
+      ahead = tr.flatMap((s) => [...s.segs.flatMap((g) => [g.a, g.b]), ...s.labels.map((l) => l.pos)]).map(F);
       L.segs = upTo.flatMap((s) => s.segs).map((s) => ({ a: F(s.a), b: F(s.b), cls: s.cls }));
       L.labels = upTo.flatMap((s) => s.labels).map((l) => ({ name: l.name, p: F(l.pos) }));
       L.polys = cur.final ? dr.polys.map((p) => ({ pts: p.pts.map(F), cls: p.cls })) : [];
@@ -60,7 +62,7 @@ export function buildScene({ solid, ctx, items, steps, picked: pickedRefs, trace
     .filter((p) => !(hiddenNames && p.role === 'derived' && hiddenNames.has(p.name)))
     .filter((p) => !p.auto || usedPts.has(p) || !p.auto.some((id) => hiddenIds.has(id)))
     .map((p) => ({ ref: p.ref, name: p.name, p: F(p.pos), role: p.role, sel: picked.has(p), color: p.item ? colorOf(p.item) : null }));
-  const scene = { verts, faces: solid.faces, edges: solid.edges, planes, layers, points, names: solid.names, radius: Math.max(...verts.map((v) => Math.hypot(...v))) };
+  const scene = { verts, faces: solid.faces, edges: solid.edges, planes, layers, points, ahead, names: solid.names, radius: Math.max(...verts.map((v) => Math.hypot(...v))) };
   if (solid.round) {
     // тело вращения в координатах чертежа: ось z, центр — середина оси
     const r0 = solid.r0.toNumber(), r1 = solid.r1.toNumber(), half = solid.h.toNumber() / 2;

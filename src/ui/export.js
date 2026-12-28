@@ -28,10 +28,11 @@ function drawingSvg(extraCss = '') {
     to[i].removeAttribute('class');
   });
   temp.forEach((el) => el.remove());
-  const { width: w, height: h } = src.viewBox.baseVal;
-  const bg = `<rect width="${w}" height="${h}" fill="${getComputedStyle(document.body).backgroundColor}"/>`;
+  const box = src.getBBox(), pad = 24;
+  const x = Math.floor(box.x - pad), y = Math.floor(box.y - pad), w = Math.ceil(box.width + 2 * pad), h = Math.ceil(box.height + 2 * pad);
+  const bg = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${getComputedStyle(document.body).backgroundColor}"/>`;
   const style = extraCss ? `<style>${extraCss}</style>` : '';
-  return { w, h, xml: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${style}${bg}${copy.innerHTML}</svg>` };
+  return { w, h, xml: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${w} ${h}" width="${w}" height="${h}">${style}${bg}${copy.innerHTML}</svg>` };
 }
 
 export function exportSvg() {
@@ -58,7 +59,7 @@ async function embeddedFonts() {
   return out.join('\n');
 }
 
-/** Чертёж как PNG — удобно вставить в документ или мессенджер. Рисуем вдвое чётче экрана. */
+/** Чертёж как PNG — удобно вставить в документ или мессенджер. Рисуем втрое чётче экрана. */
 export async function exportPng() {
   let fonts = '';
   try { fonts = await embeddedFonts(); } catch { /* без своего шрифта подписи будут системным */ }
@@ -68,7 +69,7 @@ export async function exportPng() {
     const img = new Image();
     img.src = url;
     await img.decode();
-    const k = Math.max(2, Math.min(3, window.devicePixelRatio || 1));
+    const k = 3;
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);

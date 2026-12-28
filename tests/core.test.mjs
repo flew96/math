@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { N, parseNum, parseDim, unitStr, sqrtNum, fmtNum, fmtVal, rootOf, sumVals } from '../src/math/num.js';
-import { buildSolid, defaultSpec, specUnit } from '../src/geom/solids.js';
+import { buildSolid, defaultSpec, describeSpec, specUnit } from '../src/geom/solids.js';
 import { evaluate } from '../src/geom/construct.js';
 import { dot } from '../src/math/vec.js';
 
@@ -473,9 +473,9 @@ test('незаданный размер: какие ответы от него �
 
 test('задача: BH ⟂ (SAD), HA = √2, HC = 4 — объём 9√14/4', async () => {
   const { solveConds } = await import('../src/geom/fit.js');
-  const { EXAMPLES } = await import('../src/ui/examples.js');
+  const { TASKS } = await import('./fixtures/tasks.js');
   const sp = { ...defaultSpec('pyramid'), base: 'sq', p: { ...defaultSpec('pyramid').p, a: '2', h: '3' } };
-  const ex = EXAMPLES.find((e) => e.title.startsWith('Пирамида SABCD: BH'));
+  const ex = TASKS.find((e) => e.title.startsWith('Пирамида SABCD: BH'));
   const r = solveConds(sp, ex.state.items, ex.state.conds);
   assert.deepEqual([r.spec.p.a, r.spec.p.h], ['3', '3√14/4']);
   const S = buildSolid(r.spec);
@@ -484,9 +484,9 @@ test('задача: BH ⟂ (SAD), HA = √2, HC = 4 — объём 9√14/4', as
 });
 
 test('задача: призма ABCA₁B₁C₁, AM = BN = 3 — точка пересечения медиан CMN на OO₁, расстояние 2√3', async () => {
-  const { EXAMPLES } = await import('../src/ui/examples.js');
+  const { TASKS } = await import('./fixtures/tasks.js');
   const { explain } = await import('../src/geom/explain.js');
-  const ex = EXAMPLES.find((e) => e.title.startsWith('Призма ABCA₁B₁C₁: AB = 6'));
+  const ex = TASKS.find((e) => e.title.startsWith('Призма ABCA₁B₁C₁: AB = 6'));
   const S = buildSolid(ex.state.spec);
   const ctx = evaluate(S, ex.state.items);
   const r = (id) => ctx.results.get(id);
@@ -507,8 +507,8 @@ test('задача: призма ABCA₁B₁C₁, AM = BN = 3 — точка п�
 });
 
 test('задача: SABC, AB = 30, SA = 28, плоскость через MN ⟂ основанию', async () => {
-  const { EXAMPLES } = await import('../src/ui/examples.js');
-  const ex = EXAMPLES.find((e) => e.title.startsWith('Пирамида SABC: AB = 30'));
+  const { TASKS } = await import('./fixtures/tasks.js');
+  const ex = TASKS.find((e) => e.title.startsWith('Пирамида SABC: AB = 30'));
   const S = buildSolid(ex.state.spec);
   assert.equal(fmtNum(S.verts[3][2]), '22');
   const r = run(S, ex.state.items);
@@ -582,4 +582,13 @@ test('баг в построении не выдаётся за геометри
   assert.match(ctx.results.get('a').error, /Внутренняя ошибка/);
   assert.equal(ctx.results.get('b').error, 'Точки лежат на одной прямой');
   assert.equal(logged.length, 1, 'в консоль попадает только баг');
+});
+
+test('фигура одной строкой', () => {
+  const p = defaultSpec('pyramid');
+  assert.deepEqual(describeSpec({ ...p, p: { ...p.p, a: '4', h: '6' } }), { title: 'Пирамида', parts: ['квадрат', 'сторона основания 4', 'высота 6'] });
+  assert.deepEqual(describeSpec({ ...p, free: ['h'] }).parts.at(-1), 'высота ?');
+  assert.deepEqual(describeSpec({ ...p, base: 'poly' }).parts, ['произвольный многоугольник', 'высота 3']);
+  assert.deepEqual(describeSpec({ ...defaultSpec('prism'), tilt: 'oblique' }).parts, ['правильный треугольник', 'наклонная', 'сторона основания 2', 'высота 3', 'сдвиг верхнего основания x = 1', 'сдвиг верхнего основания y = 1']);
+  assert.deepEqual(describeSpec(defaultSpec('ball')), { title: 'Шар', parts: ['радиус 3'] });
 });

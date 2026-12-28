@@ -1,5 +1,7 @@
 /* Параметры: та же тетрадь, что у «Граней» (style.css), плюс чертёж на холсте и разбор по a */
 
+.param-page { grid-template-rows: auto minmax(0, 1fr); }
+.param-page .topbar { grid-column: 1 / -1; }
 .param-page .sheet { background-image: none; }
 #plot { flex: 1; width: 100%; min-height: 0; display: block; touch-action: none; cursor: grab; user-select: none; }
 #plot:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -44,8 +46,6 @@ body.param-page.typing :is(.stage .sheet, .side.right .pane) { opacity: .45; tra
 .mathshow small { display: block; margin-top: 4px; font: 12px/16px var(--ui); color: var(--warn); }
 .mathshow.err { font: 13px/18px var(--ui); color: var(--err); }
 #cons-show { font-size: 16px; margin-top: -8px; }
-.task { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--raised); font-size: 13px; line-height: 19px; color: var(--ink-2); }
-.task[hidden] { display: none; }
 .param-page .help code { font-size: 12px; }
 
 /* параметр */
@@ -130,9 +130,8 @@ body.param-page.typing :is(.stage .sheet, .side.right .pane) { opacity: .45; tra
   /* на телефоне: название и уравнение — сверху, под ними чертёж, сразу под чертежом — ползунок a */
   .param-page .left { display: contents; }
   .param-page .left > * { margin-left: 16px; margin-right: 16px; }
-  .param-page .brand { order: 1; margin-top: 16px; }
-  .param-page .tabs { order: 2; margin-top: 12px; }
-  .param-page .eqsec { order: 3; margin-top: 20px; }
+  .param-page { grid-template-rows: none; }
+  .param-page .eqsec { order: 3; margin-top: 16px; }
   .param-page .stage { order: 4; height: 60vh; height: 60svh; }
   .param-page .left > .asec { order: 5; margin: 0; padding: 16px; border-top: none; background: var(--panel); }
   .param-page .right { order: 6; }
