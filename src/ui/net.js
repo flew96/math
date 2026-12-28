@@ -3,6 +3,7 @@
 // «отгибается» вокруг общего ребра с уже разложенной соседкой.
 
 import { esc, dot, sub, cross, unit } from './util.js';
+import { tx } from '../i18n.js';
 
 /** Для каждой грани — отображение точки грани (3D) в плоскость развёртки (экспорт — для тестов) */
 export function unfold(verts, faces, planes) {
@@ -79,5 +80,5 @@ export function netSvg(scene, sections) {
       out += `<text class="nlabel" x="${(p[0] - (dx / l) * 13).toFixed(1)}" y="${(p[1] - (dy / l) * 13).toFixed(1)}">${esc(names[v])}</text>`;
     });
   });
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Развёртка поверхности">${out}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${tx`Развёртка поверхности`}">${out}</svg>`;
 }

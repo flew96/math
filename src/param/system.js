@@ -8,6 +8,7 @@
 // его решает roots.js со всеми касаниями, границами и выколотыми точками. Решения системы — точки
 // (x; y) всех ветвей без повторов (ветви y = +√D и y = −√D сходятся там, где D = 0).
 
+import { tx } from '../i18n.js';
 import { parseLines, parseConstraints, compileAst, compileExpr, uses, aPeriod, ExprError } from './expr.js';
 import { solveAt, closeness, X } from './roots.js';
 import { planeDots } from './plane.js';
@@ -139,12 +140,12 @@ export function compileAny(eqSrc, consSrc = '') {
   const lineCons = lines.filter((l) => l.kind === 'cons').flatMap((l) => l.cons);
   const fieldCons = consSrc.trim() ? parseConstraints(consSrc) : [];
   const cons = [...lineCons, ...fieldCons];
-  if (!eqs.length) throw new ExprError('Впишите уравнение, например |x² − 4x| = a', 0);
+  if (!eqs.length) throw new ExprError(tx`Впишите уравнение, например |x² − 4x| = a`, 0);
   const hasY = eqs.some((e) => uses(e.left, 'y') || uses(e.right, 'y')) || cons.some((c) => uses(c.a, 'y') || uses(c.b, 'y'));
   let P;
   if (eqs.length === 1) P = compileAst(eqs[0], cons);
-  else if (eqs.length > 2) throw new ExprError('Пока решаются системы из двух уравнений (неравенства можно добавлять сколько угодно)', 0);
-  else if (!hasY) throw new ExprError('В системе нужны две неизвестные — x и y. Если неизвестная одна, второе условие впишите неравенством', 0);
+  else if (eqs.length > 2) throw new ExprError(tx`Пока решаются системы из двух уравнений (неравенства можно добавлять сколько угодно)`, 0);
+  else if (!hasY) throw new ExprError(tx`В системе нужны две неизвестные — x и y. Если неизвестная одна, второе условие впишите неравенством`, 0);
   else P = compileSystem(eqs, cons);
   P.lines = lines;
   P.fieldCons = fieldCons;
@@ -185,7 +186,7 @@ export function compileSystem(eqs, cons) {
     }
   }
   if (!best) {
-    throw new ExprError('Не получается выразить y или x ни из одного уравнения. Нужно, чтобы одно из них было не выше второй степени по y (или по x) с числом при старшей степени: y = …, x + y = a, x² + y² = …, |y| = …', 0);
+    throw new ExprError(tx`Не получается выразить y или x ни из одного уравнения. Нужно, чтобы одно из них было не выше второй степени по y (или по x) с числом при старшей степени: y = …, x + y = a, x² + y² = …, |y| = …`, 0);
   }
   const swap = best.v === 'x';
   const S = swap ? swapXY : (n) => n;

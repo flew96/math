@@ -107,6 +107,14 @@ kbd {
 .brand h1 a:hover, .brand .logo:hover { color: var(--accent); }
 .task-acts { display: flex; gap: 4px; margin-left: auto; }
 .topbar button.ghost { white-space: nowrap; padding: 0 10px; }
+/* переключатель языка */
+.lang {
+  display: grid; place-items: center; min-width: 32px; min-height: 32px; border-radius: 8px;
+  font-size: 13px; font-weight: 500; line-height: 18px; color: var(--ink-2); text-decoration: none;
+  transition: background-color 140ms var(--ease), color 140ms var(--ease);
+}
+.lang:hover { background: var(--raised); color: var(--ink); }
+.lang:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .caret { width: 14px; height: 14px; margin-left: -4px; }
 
 .tabs {

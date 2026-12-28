@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Parameters: number of roots depending on a · Notebook</title>
+  <meta name="description" content="Problems with a parameter: enter an equation in x and a, or a system in x, y and a, to see how many solutions it has for each a, with graphs.">
+  <link rel="alternate" hreflang="ru" href="https://math.flew96.com/params/">
+  <link rel="alternate" hreflang="en" href="https://math.flew96.com/en/params/">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='rgb(27,28,31)' stroke-width='1.8' stroke-linecap='round'><style>@media (prefers-color-scheme: dark){*{stroke:rgb(236,236,238)}}</style><path d='M3 21V3M3 21h18' stroke-width='1.4'/><path d='M6 4c2 14 9 14 11 0'/><path d='M3 11h18' stroke='rgb(42,73,194)'/></svg>">
+  <link rel="preload" href="../../src/ui/fonts/golos-text-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../src/ui/style.css">
+  <link rel="stylesheet" href="../../src/param/ui/param.css">
+</head>
+<body class="param-page">
+  <header class="topbar">
+    <div class="brand">
+      <a class="logo" href="../" title="All sections" aria-label="Notebook: all sections"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="19" rx="2"/><path d="M4.5 4.5a2 2 0 0 1 2-2h2v19h-2a2 2 0 0 1-2-2z" fill="currentColor"/><path d="M11.5 8.5c.9 5 4.1 5 5 0"/><path d="M11.5 16.5h5"/></svg></a>
+      <h1><a href="../">Notebook</a></h1>
+    </div>
+    <nav class="tabs" aria-label="Sections">
+      <a href="../stereo/">Solid geometry <span>#14</span></a>
+      <a href="../params/" aria-current="page">Parameters <span>#18</span></a>
+    </nav>
+    <div class="task-acts">
+      <button id="copy-link" class="ghost" title="Copy a link to this equation"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.540l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Link</span></button>
+      <button id="export-png" class="ghost" title="Save the drawing as an image"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>PNG</span></button>
+      <button id="feedback" class="ghost" title="Report a bug or suggest an improvement"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H4l2.2-3A8 8 0 1 1 21 12z"/></svg><span>Bug / idea</span></button>
+      <a class="lang" href="../../params/" hreflang="ru" lang="ru" title="Русская версия" aria-label="Русская версия">RU</a>
+    </div>
+  </header>
+
+  <aside class="side left">
+    <section class="eqsec">
+      <header class="row eqhead">
+        <h2 id="eq-title">Equation</h2>
+        <button id="add-eq" class="ghost small" title="Add an equation to make a system with unknowns x and y">+ equation</button>
+      </header>
+      <label class="field eqfield">
+        <span class="sr-only">Equation with unknown x and parameter a; for a system, put each equation on its own line</span>
+        <textarea id="eq" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="|x^2 - 4x| = a"></textarea>
+      </label>
+      <div id="eq-show" class="mathshow" aria-live="polite"></div>
+      <label class="field">
+        <span id="cons-label">Where to look for roots <small>(if not everywhere)</small></span>
+        <input id="cons" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="for example 0 <= x <= 3">
+      </label>
+      <div id="cons-show" class="mathshow" hidden></div>
+      <details class="help">
+        <summary><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>How to write it</summary>
+        <p>The unknown is <code>x</code>, the parameter is <code>a</code>. You can leave out the multiplication sign: <code>2ax</code>, <code>(x-1)(x+a)</code>.</p>
+        <p>Power: <code>x^2</code> or <code>x²</code>; absolute value: <code>|x - a|</code>; root: <code>sqrt(x+1)</code> or <code>√x</code>.</p>
+        <p>Logarithms: <code>log_2(x)</code>, <code>log_(a)(x)</code>, <code>ln x</code>, <code>lg x</code> (base 10); also <code>sin</code>, <code>cos</code>, <code>tan</code>, <code>cot</code>, <code>arcsin</code>, <code>e^x</code>, <code>π</code>.</p>
+        <p>Where to look for roots: <code>x >= 0</code>, <code>0 <= x <= 2π</code>, <code>x != 1</code>; separate several with commas.</p>
+        <p>For a system, put each equation on its own line and use the unknowns <code>x</code> and <code>y</code>: <code>y = 1 - |x - a|</code> and <code>|y| + x^2 - 2x = 0</code>. Inequalities (<code>y >= 0</code>) also go on their own line or in the conditions field.</p>
+      </details>
+    </section>
+
+    <section class="asec">
+      <h2>Parameter <i class="m">a</i></h2>
+      <div class="arow">
+        <label class="field"><span class="sr-only">Value of a: a number or an expression, such as 2√2</span><input id="a-val" spellcheck="false" autocomplete="off" title="You can enter it exactly: 1/4, 2√2, -π/3"></label>
+        <button id="play" title="Run a from the left end to the right end" aria-label="Run a" aria-pressed="false">
+          <svg class="i play" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>
+          <svg class="i pause" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg>
+        </button>
+      </div>
+      <input id="a-range" type="range" aria-label="Value of a">
+      <div class="arange fine">
+        <label>from <input id="a-min" spellcheck="false" aria-label="Left end of the slider"></label>
+        <label>to <input id="a-max" spellcheck="false" aria-label="Right end of the slider"></label>
+      </div>
+    </section>
+  </aside>
+
+  <main class="stage">
+    <div class="sheet">
+      <div class="modes" role="tablist" aria-label="View of the drawing">
+        <button role="tab" id="mode-y" aria-selected="true">Graphs of both sides</button>
+        <button role="tab" id="mode-xa" aria-selected="false" aria-label="(x, a) plane">(<i>x</i>, <i>a</i>) plane</button>
+      </div>
+      <div id="badge" class="nowbadge" hidden></div>
+      <canvas id="plot" tabindex="0" aria-label="Drawing: graphs of both sides of the equation, the solution set in the (x, a) plane, or the curves of the system in the (x, y) plane. Arrow keys pan, plus and minus zoom, zero fits the view"></canvas>
+      <p class="gesture"><span class="by-mouse">Drag to pan, scroll to zoom, double-click to fit</span><span class="by-touch">Drag to pan, pinch to zoom</span></p>
+      <div id="toast" class="toast" role="status" hidden></div>
+    </div>
+    <div class="viewbar">
+      <div id="legend" class="legendline"></div>
+      <div class="acts">
+        <button id="fit" title="Show what matters: roots and special values (or double-click the drawing)">Fit</button>
+      </div>
+    </div>
+  </main>
+
+  <aside class="side right">
+    <section class="pane">
+      <h2 id="now-title">At <i>a</i> = …</h2>
+      <div id="now"></div>
+    </section>
+    <section class="pane">
+      <header class="row"><h2>Number of <span class="noun-gen">roots</span> depending on <i>a</i></h2><span id="progress" class="fine"></span></header>
+      <div id="strip" class="strip"></div>
+      <ol id="breakdown" class="breakdown"></ol>
+    </section>
+    <section class="pane question">
+      <h2>Answer to the problem</h2>
+      <p class="qrow">All <i>a</i> for which <span id="q-what">the equation</span> has
+        <select id="q-op" aria-label="How many roots">
+          <option value="eq">exactly</option>
+          <option value="ge">at least</option>
+          <option value="le">at most</option>
+          <option value="none" id="q-none">no roots</option>
+          <option value="inf" id="q-inf">infinitely many roots</option>
+        </select>
+        <input id="q-n" type="number" min="0" step="1" aria-label="Number of roots">
+        <span id="q-word">roots</span>
+      </p>
+      <div class="answerline"><p id="q-answer" class="answer" aria-live="polite"></p><button id="q-copy" class="ib" title="Copy the answer" aria-label="Copy the answer"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h11"/></svg></button></div>
+      <p id="q-partial" class="note partial" role="status" hidden>The calculation limit was reached: some special values of <i>a</i> were found only approximately, so the answer may be inexact. Check it by solving the problem.</p>
+    </section>
+    <p class="fine method">The calculation is numerical: roots are searched for on a grid from −10⁹ to 10⁹ and then refined, and values of <i>a</i> are tried from −1000 to 1000; if <i>a</i> appears only inside sin, cos, tan or cot, one period is enough and the answer is written with <i>k</i> ∈ ℤ. Systems are solved by substitution: <i>y</i> (or <i>x</i>) is expressed from one equation and substituted into the other. Special values of <i>a</i> are recognized as exact numbers (1/4, 2√2, π/2) from their decimals; in your own solution you have to derive and justify them.</p>
+  </aside>
+
+  <script type="module" src="../../src/en.js"></script>
+  <script type="module" src="../../src/param/ui/app.js"></script>
+</body>
+</html>

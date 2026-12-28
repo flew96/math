@@ -1,6 +1,7 @@
 // Пошаговое построение сечения методом следов — так, как его строят в тетради:
 // две точки в одной грани → прямая в этой грани; её пересечения с рёбрами и
 // продолжениями рёбер дают новые точки в соседних гранях, и так далее.
+import { tx } from '../i18n.js';
 import { ONE } from '../math/num.js';
 import { subscript } from './solids.js';
 import { add, sub, scale, dot, cross, lerp, eqVec, isZeroVec } from '../math/vec.js';
@@ -112,7 +113,7 @@ export function buildTrace(S, sec, used) {
   }
 
   const out = [{
-    text: `Секущая плоскость задана точками ${sec.given.map((g) => g.name).join(', ')}. Сечение строим методом следов: ищем прямые, по которым плоскость пересекает грани.`,
+    text: tx`Секущая плоскость задана точками ${sec.given.map((g) => g.name).join(', ')}. Сечение строим методом следов: ищем прямые, по которым плоскость пересекает грани.`,
     segs: [], labels: [], found: sec.given.map((g) => g.name),
   }];
   const found = new Set(out[0].found);
@@ -124,40 +125,40 @@ export function buildTrace(S, sec, used) {
     const pts = [...(s.line || s.uses.slice(0, s.type === 'par' ? 1 : 2))];
     if (s.type === 'two') {
       const [x, y] = s.uses;
-      text = `Точки ${x.name} и ${y.name} лежат в плоскости грани ${face}. Проводим прямую ${x.name}${y.name} — по ней секущая плоскость пересекает эту плоскость.`;
+      text = tx`Точки ${x.name} и ${y.name} лежат в плоскости грани ${face}. Проводим прямую ${x.name}${y.name} — по ней секущая плоскость пересекает эту плоскость.`;
     } else if (s.type === 'par') {
       const [x, p, q] = s.uses;
-      text = `Грани ${face} и ${S.faceNames[s.parFace]} параллельны, поэтому секущая плоскость пересекает их по параллельным прямым. Через точку ${x.name} в грани ${face} проводим прямую, параллельную ${p.name}${q.name}.`;
+      text = tx`Грани ${face} и ${S.faceNames[s.parFace]} параллельны, поэтому секущая плоскость пересекает их по параллельным прямым. Через точку ${x.name} в грани ${face} проводим прямую, параллельную ${p.name}${q.name}.`;
     } else {
-      text = `В плоскости грани ${face} пока известно меньше двух точек секущей плоскости. `;
+      text = tx`В плоскости грани ${face} пока известно меньше двух точек секущей плоскости. `;
       for (const h of s.hits) {
-        text += `Прямая ${h.x.name}${h.y.name} лежит в секущей плоскости; находим точку ${h.k.name}, в которой она пересекает плоскость грани ${face} (на чертеже — пересечение ${h.x.name}${h.y.name} с её проекцией на эту плоскость). `;
+        text += tx`Прямая ${h.x.name}${h.y.name} лежит в секущей плоскости; находим точку ${h.k.name}, в которой она пересекает плоскость грани ${face} (на чертеже — пересечение ${h.x.name}${h.y.name} с её проекцией на эту плоскость). `;
         segs.push(...spanSegs([h.x.pos, h.y.pos, h.k.pos], 'ext'));
         labels.push(h.k);
       }
       text += s.type === 'hit'
-        ? `Прямая ${s.line[0].name}${s.line[1].name} — след секущей плоскости в плоскости грани ${face}.`
-        : `Прямая ${s.parallel[0].name}${s.parallel[1].name} параллельна плоскости грани ${face}, значит след проходит через ${s.line[0].name} параллельно ${s.parallel[0].name}${s.parallel[1].name}.`;
+        ? tx`Прямая ${s.line[0].name}${s.line[1].name} — след секущей плоскости в плоскости грани ${face}.`
+        : tx`Прямая ${s.parallel[0].name}${s.parallel[1].name} параллельна плоскости грани ${face}, значит след проходит через ${s.line[0].name} параллельно ${s.parallel[0].name}${s.parallel[1].name}.`;
     }
     const useful = s.outs.filter((o) => o.isNew && (o.inside || needed.has(o.k)));
     if (s.type === 'two' && !useful.length && s.side) {
       const [x, y] = s.side;
-      text = `Точки ${x.name} и ${y.name} лежат в одной грани ${face} — соединяем их.`;
+      text = tx`Точки ${x.name} и ${y.name} лежат в одной грани ${face} — соединяем их.`;
     }
     for (const o of useful) {
       const e = edgeName(...o.edge);
       if (o.inside) {
-        text += o.atVertex >= 0 ? ` Она проходит через вершину ${S.names[o.atVertex]}.` : ` Она пересекает ребро ${e} в точке ${o.k.name}.`;
+        text += o.atVertex >= 0 ? tx` Она проходит через вершину ${S.names[o.atVertex]}.` : tx` Она пересекает ребро ${e} в точке ${o.k.name}.`;
       } else {
         const g = otherFace(s.face, ...o.edge);
-        text += ` Она пересекает продолжение ребра ${e} в точке ${o.k.name}${g >= 0 ? ` — эта точка лежит и в плоскости грани ${S.faceNames[g]}` : ''}.`;
+        text += tx` Она пересекает продолжение ребра ${e} в точке ${o.k.name}${g >= 0 ? tx` — эта точка лежит и в плоскости грани ${S.faceNames[g]}` : ''}.`;
         labels.push(o.k);
       }
       pts.push(o.k);
     }
     if (s.side) {
       pts.push(...s.side);
-      text += ` Отрезок ${s.side[0].name}${s.side[1].name} — сторона сечения.`;
+      text += tx` Отрезок ${s.side[0].name}${s.side[1].name} — сторона сечения.`;
       s.side.forEach((k) => found.add(k.name));
     }
     segs.push(...spanSegs(pts.map((k) => k.pos), 'ext'));
@@ -165,7 +166,7 @@ export function buildTrace(S, sec, used) {
     out.push({ text, segs, labels: labels.map((k) => ({ name: k.name, pos: k.pos })), found: [...found] });
   }
   out.push({
-    text: `Все стороны найдены: ${sec.names.join('')} — искомое сечение.`,
+    text: tx`Все стороны найдены: ${sec.names.join('')} — искомое сечение.`,
     segs: [], labels: [], found: sec.names, final: true,
   });
   return out;

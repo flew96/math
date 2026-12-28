@@ -1,6 +1,7 @@
 // Точка входа: загрузка задачи, пересчёт и перерисовка, отмена и повтор, файлы, ссылки, клавиши.
 // Панели живут в своих модулях: figure.js, tools.js, results.js, conditions.js; выпадающие списки — menus.js;
 // общее состояние — в store.js.
+import { tx } from '../i18n.js';
 import { buildSolid, defaultSpec, KINDS, BASES } from '../geom/solids.js';
 import { buildSpec } from '../geom/fit.js';
 import { HOME } from './view.js';
@@ -45,10 +46,10 @@ function restoreHistory() {
 /** Проверенное состояние или null; о выброшенных испорченных построениях сообщаем */
 function valid(s, where) {
   const r = validState(s);
-  if (r?.dropped) setTimeout(() => toast(`${where}: пропущено испорченных построений и условий — ${r.dropped}`));
+  if (r?.dropped) setTimeout(() => toast(tx`${where}: пропущено испорченных построений и условий — ${r.dropped}`));
   return r?.state ?? null;
 }
-function load() { try { return valid(JSON.parse(localStorage.getItem(STORE)), 'Сохранённая задача'); } catch { return null; } }
+function load() { try { return valid(JSON.parse(localStorage.getItem(STORE)), tx`Сохранённая задача`); } catch { return null; } }
 let savedVersion = 0; // историю записываем, только когда она изменилась, а не на каждом шаге ползунка
 function save() {
   try { localStorage.setItem(STORE, JSON.stringify(app.state)); } catch { /* хранилище недоступно */ }
@@ -65,7 +66,7 @@ function undo() {
   hist.version++;
   resetUi(); shownIds = null;
   refresh(true);
-  announce('Действие отменено');
+  announce(tx`Действие отменено`);
 }
 function redo() {
   if (!hist.future.length) return;
@@ -74,7 +75,7 @@ function redo() {
   hist.version++;
   resetUi(); shownIds = null;
   refresh(true);
-  announce('Действие повторено');
+  announce(tx`Действие повторено`);
 }
 function replaceState(next) { commit(); app.state = next; resetUi(); shownIds = null; syncViewControls(); refresh(true); }
 
@@ -86,7 +87,7 @@ function fromHash() {
   const r = decodeState(m[1]);
   if (!r) return null;
   window.history.replaceState(null, '', location.pathname);
-  if (r.dropped) setTimeout(() => toast(`Ссылка на задачу: пропущено испорченных построений и условий — ${r.dropped}`));
+  if (r.dropped) setTimeout(() => toast(tx`Ссылка на задачу: пропущено испорченных построений и условий — ${r.dropped}`));
   return r.state;
 }
 
@@ -123,21 +124,21 @@ function announceNew() {
   shownIds = new Set(app.state.items.map((it) => it.id));
   if (fresh.length !== 1) return;
   const it = fresh[0], r = app.ctx.results.get(it.id);
-  const title = it.kind === 'point' ? `Точка ${it.name}` : r.title || toolsNow()[it.kind]?.title || 'Построение';
+  const title = it.kind === 'point' ? tx`Точка ${it.name}` : r.title || toolsNow()[it.kind]?.title || tx`Построение`;
   const row = r.rows?.[0];
-  announce(`Построено: ${title}${r.error ? `. ${r.error}` : row ? `. ${row.k}: ${row.v}` : ''}`);
+  announce(tx`Построено: ${title}${r.error ? `. ${r.error}` : row ? `. ${row.k}: ${row.v}` : ''}`);
 }
 
 // ──────────────────────────── развёртка и файлы ────────────────────────────
 
 function showNet() {
-  if (app.solid.round) return toast('Развёртка пока строится только для многогранников');
+  if (app.solid.round) return toast(tx`Развёртка пока строится только для многогранников`);
   const whole = { verts: app.solid.verts.map(toFloat), faces: app.solid.faces, names: app.solid.names };
   whole.planes = floatPlanes(app.solid, whole.verts);
   const sections = app.state.items.filter((it) => SECTIONS.includes(it.kind) && !it.hide && app.ctx.results.get(it.id).section)
     .map((it) => ({ color: COLORS[it.color % COLORS.length], pts: app.ctx.results.get(it.id).section.pts.map(toFloat) }));
   $('#net-body').innerHTML = netSvg(whole, sections)
-    + `<p class="fine">Все грани — в натуральную величину. ${sections.length ? 'Цветные линии — следы сечений на гранях.' : 'Постройте сечение, и его линия появится на развёртке.'}</p>`;
+    + `<p class="fine">${tx`Все грани — в натуральную величину.`} ${sections.length ? tx`Цветные линии — следы сечений на гранях.` : tx`Постройте сечение, и его линия появится на развёртке.`}</p>`;
   $('#net').showModal();
 }
 
@@ -159,15 +160,15 @@ $('#net-close').addEventListener('click', () => $('#net').close());
 $('#export-svg').addEventListener('click', exportSvg);
 $('#export-png').addEventListener('click', exportPng);
 
-$('#save-file').addEventListener('click', () => download('задача.facets.json', JSON.stringify(packState(app.state), null, 2), 'application/json'));
+$('#save-file').addEventListener('click', () => download(tx`задача.facets.json`, JSON.stringify(packState(app.state), null, 2), 'application/json'));
 $('#open-file').addEventListener('click', () => $('#file').click());
 $('#file').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
   let next = null;
-  try { next = valid(JSON.parse(await file.text()), 'Файл задачи'); } catch { /* не JSON */ }
-  if (!next) return toast('Не удалось прочитать файл: это не сохранённая задача');
+  try { next = valid(JSON.parse(await file.text()), tx`Файл задачи`); } catch { /* не JSON */ }
+  if (!next) return toast(tx`Не удалось прочитать файл: это не сохранённая задача`);
   replaceState({ ...next, opts: app.state.opts });
 });
 
@@ -179,7 +180,7 @@ $('#fb-close').addEventListener('click', () => $('#fb').close());
 $('#fb-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const bug = $('#fb-form').querySelector('[name="fb-kind"]:checked').value === 'bug';
-  const figure = KINDS[app.state.spec.kind]?.title + (app.state.spec.base ? `, основание: ${BASES[app.state.spec.base]?.title}` : '');
+  const figure = KINDS[app.state.spec.kind]?.title + (app.state.spec.base ? tx`, основание: ${BASES[app.state.spec.base]?.title}` : '');
   const url = issueUrl({
     bug, figure, items: app.state.items.length, conds: app.state.conds.length,
     summary: $('#fb-summary').value.trim(), details: $('#fb-details').value.trim(),
@@ -192,7 +193,7 @@ $('#fb-form').addEventListener('submit', (e) => {
 
 $('#copy-link').addEventListener('click', async () => {
   const url = `${location.origin}${location.pathname}#s=${encodeState()}`;
-  try { await navigator.clipboard.writeText(url); toast('Ссылка на задачу скопирована'); } catch { window.prompt('Скопируйте ссылку на задачу:', url); }
+  try { await navigator.clipboard.writeText(url); toast(tx`Ссылка на задачу скопирована`); } catch { window.prompt(tx`Скопируйте ссылку на задачу:`, url); }
 });
 
 document.addEventListener('keydown', (e) => {

@@ -8,6 +8,7 @@
 // 5. Если a входит только в sin, cos, tg, ctg от c·a + … (P.period), число корней периодично: разбираем
 //    один период и пишем ответ с k ∈ ℤ. Тогда segments — один период [c; c + T), начиная с точки c.
 
+import { tx, lang, SEP } from '../i18n.js';
 import { X } from './roots.js';
 import { solveAny, closeAny } from './system.js';
 import { snap } from './nice.js';
@@ -232,19 +233,20 @@ function mergeSegments(segs) {
   return out;
 }
 
-const WORDS = { root: ['корень', 'корня', 'корней'], sol: ['решение', 'решения', 'решений'] };
+const WORDS = { root: [tx`корень`, tx`корня`, tx`корней`], sol: [tx`решение`, tx`решения`, tx`решений`] };
 
 /** Слово при числе: 1 корень, 2 корня, 5 корней; для системы — решение, решения, решений */
 export function countWord(n, sys = false) {
   const [one, few, lots] = WORDS[sys ? 'sol' : 'root'];
+  if (lang !== 'ru') return n === 1 ? one : lots;
   const m10 = n % 10, m100 = n % 100;
   return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : lots;
 }
 
-/** Число корней по-русски: «нет корней», «1 корень», «2 корня», «5 корней», «бесконечно много» */
+/** Число корней словами: «нет корней», «1 корень», «2 корня», «5 корней», «бесконечно много» */
 export function countText(n, many = false, sys = false) {
-  if (n === Infinity) return many ? 'бесконечно много (периодическое)' : 'бесконечно много';
-  if (n === 0) return sys ? 'решений нет' : 'корней нет';
+  if (n === Infinity) return many ? tx`бесконечно много (периодическое)` : tx`бесконечно много`;
+  if (n === 0) return sys ? tx`решений нет` : tx`корней нет`;
   return `${n} ${countWord(n, sys)}`;
 }
 
@@ -253,7 +255,7 @@ export function countText(n, many = false, sys = false) {
 /** Слагаемое с k для периода: π/10 → «πk/10», 2π → «2πk», 1 → «k», 1/2 → «k/2» */
 export function kTerm(Ttext) {
   const m = /^([^/]*)(\/\d+)?$/.exec(Ttext);
-  if (!m || m[1].includes(',')) return `${Ttext}·k`;
+  if (!m || /[.,]/.test(m[1])) return `${Ttext}·k`;
   return `${m[1] === '1' ? '' : m[1]}k${m[2] || ''}`;
 }
 /** «π/20 + πk/10»; при нуле — просто «πk/10» */
@@ -307,7 +309,7 @@ function rep(p, T) {
 /** Куски ответа на одном периоде; кусок через конец периода склеен с куском в начале следующего */
 function periodicAnswer(segments, pred, period, complement = true) {
   const T = period.T, c = segments[0].at;
-  if (segments.every((s) => pred(s.count))) return { text: 'a — любое число', pieces: [{ lo: -Infinity, hi: Infinity, loIn: false, hiIn: false, single: false }] };
+  if (segments.every((s) => pred(s.count))) return { text: tx`a — любое число`, pieces: [{ lo: -Infinity, hi: Infinity, loIn: false, hiIn: false, single: false }] };
   // все, кроме отдельных точек: «a ≠ π/2 + πk» вместо промежутков длиной в период
   if (complement) {
     const not = periodicAnswer(segments, (n) => !pred(n), period, false);
@@ -324,7 +326,7 @@ function periodicAnswer(segments, pred, period, complement = true) {
     } else if (cur) { cur.hi = s.hi; cur.hiIn = false; cur.single = false; } else cur = { lo: s.lo, hi: s.hi, loIn: false, hiIn: false, single: false };
   }
   if (cur) pieces.push(cur);
-  if (!pieces.length) return { text: 'таких a нет', pieces };
+  if (!pieces.length) return { text: tx`таких a нет`, pieces };
   const first = pieces[0], last = pieces[pieces.length - 1];
   if (pieces.length > 1 && first.lo === c && first.loIn && near(last.hi, c + T) && !last.hiIn) {
     last.hi = first.hi + T; last.hiIn = first.hiIn; last.single = false;
@@ -345,7 +347,7 @@ function periodicAnswer(segments, pred, period, complement = true) {
   pieces = pieces.map((p) => rep(p, Tr)).sort((p, q) => p.lo - q.lo);
   const kt = kTerm(per.text);
   const parts = pieces.map((p) => (p.single ? `{${plusK(p.lo, kt, per)}}`
-    : `${p.loIn ? '[' : '('}${plusK(p.lo, kt, per)}; ${plusK(p.hi, kt, per)}${p.hiIn ? ']' : ')'}`));
+    : `${p.loIn ? '[' : '('}${plusK(p.lo, kt, per)}${SEP}${plusK(p.hi, kt, per)}${p.hiIn ? ']' : ')'}`));
   const text = parts.length === 1 && pieces[0].single ? `a = ${parts[0].slice(1, -1)}, k ∈ ℤ` : `a ∈ ${parts.join(' ∪ ')}, k ∈ ℤ`;
   return { text, pieces, parts, period: Tr };
 }
@@ -382,11 +384,11 @@ export function answer(segments, pred, period = null) {
   };
   const parts = pieces.map((p) => {
     if (p.single) return `{${textOf(p.lo)}}`;
-    return `${p.loIn ? '[' : '('}${textOf(p.lo)}; ${textOf(p.hi)}${p.hiIn ? ']' : ')'}`;
+    return `${p.loIn ? '[' : '('}${textOf(p.lo)}${SEP}${textOf(p.hi)}${p.hiIn ? ']' : ')'}`;
   });
   let text;
-  if (!parts.length) text = 'таких a нет';
-  else if (parts.length === 1 && parts[0] === '(−∞; +∞)') text = 'a — любое число';
+  if (!parts.length) text = tx`таких a нет`;
+  else if (pieces[0].lo === -Infinity && pieces[0].hi === Infinity) text = tx`a — любое число`;
   else text = `a ∈ ${parts.join(' ∪ ')}`;
   return { text, pieces };
 }
@@ -456,7 +458,7 @@ export function rangeText(r) {
   if (r.single) return `a = ${r.loText}`;
   const lo = r.lo === -Infinity ? null : `${r.loText} ${r.loIn ? '≤' : '<'} `;
   const hi = r.hi === Infinity ? null : ` ${r.hiIn ? '≤' : '<'} ${r.hiText}`;
-  if (!lo && !hi) return 'любое a';
+  if (!lo && !hi) return tx`любое a`;
   if (!lo) return `a${hi}`;
   if (!hi) return `a ${r.loIn ? '≥' : '>'} ${r.loText}`;
   return `${lo}a${hi}`;

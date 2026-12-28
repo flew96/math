@@ -1,4 +1,5 @@
 // Инструменты: панель под чертежом, подсказка с шагами и клики по чертежу
+import { tx } from '../i18n.js';
 import { roundToolGroups } from '../geom/round.js';
 import { $, app, ui, view, refresh, toolsNow, commit, newId, nextColor, addPoint } from './store.js';
 import { snapPick } from './scene.js';
@@ -8,12 +9,12 @@ import { legend, legendShape } from './icons.js';
 import { menuOpen } from './menus.js';
 
 const TOOL_GROUPS = [
-  ['Точки', ['point', 'ratio', 'center', 'centroid', 'linePlane']],
-  ['Прямые через точку', ['parLine', 'perpLineThru', 'normLine']],
-  ['Сечения', ['section', 'secPar', 'secPerp', 'secPar2']],
-  ['Перпендикуляры', ['perpPlane', 'perpLine', 'commonPerp']],
-  ['Сферы', ['sphereIn', 'sphereOut']],
-  ['Измерения', ['dist', 'angleLL', 'angleLP', 'anglePP', 'pyrVol']],
+  [tx`Точки`, ['point', 'ratio', 'center', 'centroid', 'linePlane']],
+  [tx`Прямые через точку`, ['parLine', 'perpLineThru', 'normLine']],
+  [tx`Сечения`, ['section', 'secPar', 'secPerp', 'secPar2']],
+  [tx`Перпендикуляры`, ['perpPlane', 'perpLine', 'commonPerp']],
+  [tx`Сферы`, ['sphereIn', 'sphereOut']],
+  [tx`Измерения`, ['dist', 'angleLL', 'angleLP', 'anglePP', 'pyrVol']],
 ];
 const groupsNow = () => (app.solid.round ? roundToolGroups(app.solid.shape) : TOOL_GROUPS);
 
@@ -75,9 +76,9 @@ view.onHover = (x, y) => {
   if (ui.tool && !app.specError) {
     const tool = toolsNow()[ui.tool], mode = pickMode(tool);
     const pk = view.pick(x, y, mode);
-    if (pk && tool.face) pv = { p: pk.p, label: `грань ${app.solid.faceNames[pk.f]}` };
-    else if (pk && mode === 'plane' && pk.type === 'face') pv = { p: pk.p, label: `плоскость грани ${app.solid.faceNames[pk.f]}` };
-    else if (pk && pk.type === 'section') pv = { p: pk.p, label: 'плоскость этого сечения' };
+    if (pk && tool.face) pv = { p: pk.p, label: tx`грань ${app.solid.faceNames[pk.f]}` };
+    else if (pk && mode === 'plane' && pk.type === 'face') pv = { p: pk.p, label: tx`плоскость грани ${app.solid.faceNames[pk.f]}` };
+    else if (pk && pk.type === 'section') pv = { p: pk.p, label: tx`плоскость этого сечения` };
     else if (pk) pv = snapPick(pk, view.scene, app.solid);
   }
   if (pv || view.preview) { view.preview = pv; view.invalidate(); }
@@ -106,22 +107,22 @@ export function renderHint() {
   // без инструмента на том же месте — с чего начать или как вращать чертёж
   $('#idle').hidden = !!tool;
   $('#start').hidden = app.state.items.length > 0;
-  $('#start').textContent = `Выберите построение под чертежом и кликайте по ${app.solid.round ? 'окружностям и образующим' : 'вершинам, рёбрам и граням'}`;
+  $('#start').textContent = tx`Выберите построение под чертежом и кликайте по ${app.solid.round ? tx`окружностям и образующим` : tx`вершинам, рёбрам и граням`}`;
   if (!tool) { ui.tool = null; el.hidden = true; hintSaid = ''; return; }
   const chips = ui.picked.map((r) => `<span class="chip">${esc(app.ctx.points.get(r)?.name ?? '?')}</span>`).join('');
   let what = esc(tool.hint || ''), said = `${tool.title}. ${tool.hint || ''}`;
   if (tool.slots) {
     const plane = pickMode(tool) === 'plane';
-    const how = view.scene?.locked ? 'существующая точка (пока часть фигуры отсечена, новые точки не ставятся)'
-      : app.solid.round ? (app.solid.shape === 'ball' ? 'отмеченная точка или точка экватора' : 'отмеченная точка, точка окружности основания или точка на образующей')
-        : plane ? 'три точки по очереди — или один клик по грани либо по готовому сечению' : 'вершина, точка на ребре или на грани';
+    const how = view.scene?.locked ? tx`существующая точка (пока часть фигуры отсечена, новые точки не ставятся)`
+      : app.solid.round ? (app.solid.shape === 'ball' ? tx`отмеченная точка или точка экватора` : tx`отмеченная точка, точка окружности основания или точка на образующей`)
+        : plane ? tx`три точки по очереди — или один клик по грани либо по готовому сечению` : tx`вершина, точка на ребре или на грани`;
     const names = ui.picked.map((r) => app.ctx.points.get(r)?.name).filter(Boolean);
-    said = `${tool.title}: выберите ${plane ? 'плоскость' : tool.slots[ui.picked.length]}, ${ui.picked.length + 1} из ${tool.slots.length}${names.length ? `. Уже выбрано: ${names.join(', ')}` : ''}`;
-    what = `Выберите: <b>${plane ? 'плоскость' : tool.slots[ui.picked.length]}</b> <span class="count">${ui.picked.length + 1} из ${tool.slots.length}</span><span class="fine how">${how}</span>`;
+    said = tx`${tool.title}: выберите ${plane ? tx`плоскость` : tool.slots[ui.picked.length]}, ${ui.picked.length + 1} из ${tool.slots.length}${names.length ? tx`. Уже выбрано: ${names.join(', ')}` : ''}`;
+    what = `${tx`Выберите:`} <b>${plane ? tx`плоскость` : tool.slots[ui.picked.length]}</b> <span class="count">${tx`${ui.picked.length + 1} из ${tool.slots.length}`}</span><span class="fine how">${how}</span>`;
   }
   el.hidden = false;
   if (said !== hintSaid) announce(hintSaid = said);
-  el.innerHTML = `<strong>${esc(tool.title)}</strong> ${what} ${chips}<button data-act="cancel">Готово<kbd class="esc">Esc</kbd></button>`;
+  el.innerHTML = `<strong>${esc(tool.title)}</strong> ${what} ${chips}<button data-act="cancel">${tx`Готово`}<kbd class="esc">Esc</kbd></button>`;
 }
 
 $('#tools').addEventListener('click', (e) => { const b = e.target.closest('[data-tool]'); if (b) startTool(b.dataset.tool); });

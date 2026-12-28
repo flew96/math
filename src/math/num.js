@@ -3,6 +3,8 @@
 // Такие числа образуют поле (мультиквадратичное расширение Q): сложение, умножение,
 // деление, сравнение и проверка на ноль выполняются без округлений.
 
+import { tx, DEC } from '../i18n.js';
+
 const abs = (a) => (a < 0n ? -a : a);
 
 export function gcd(a, b) {
@@ -38,7 +40,7 @@ function factor(n) {
   let m = n, steps = 0;
   for (let p = 2n; p * p <= m; p += p === 2n ? 1n : 2n) {
     if (++steps > (loose ? LOOSE_LIMIT : FACTOR_LIMIT)) {
-      if (!loose) throw new Error('Слишком большие числа для точного вычисления');
+      if (!loose) throw new Error(tx`Слишком большие числа для точного вычисления`);
       break; // остаток m считаем «простым»
     }
     let e = 0;
@@ -79,7 +81,7 @@ export class Num {
 
   static frac(p, q = 1n) {
     p = BigInt(p); q = BigInt(q);
-    if (q === 0n) throw new Error('Деление на ноль');
+    if (q === 0n) throw new Error(tx`Деление на ноль`);
     const t = new Map();
     put(t, 1n, p, q);
     return new Num(t);
@@ -132,7 +134,7 @@ export class Num {
   }
 
   inv() {
-    if (this.isZero()) throw new Error('Деление на ноль');
+    if (this.isZero()) throw new Error(tx`Деление на ноль`);
     if (this.isRational()) { const [p, q] = this.rational(); return Num.frac(q, p); }
     // домножаем на сопряжённое по одному из простых — оно исчезает из знаменателя
     const p = this.primes()[0];
@@ -183,14 +185,14 @@ export function N(x) {
   if (x instanceof Num) return x;
   if (typeof x === 'bigint') return Num.frac(x);
   if (typeof x === 'number') {
-    if (!Number.isInteger(x)) throw new Error('N(): дробное число, используйте строку или Num.frac');
+    if (!Number.isInteger(x)) throw new Error(tx`N(): дробное число, используйте строку или Num.frac`);
     return Num.frac(BigInt(x));
   }
   if (typeof x === 'string') {
     const [p, q] = x.split('/');
     return Num.frac(BigInt(p), q ? BigInt(q) : 1n);
   }
-  throw new Error('N(): неподдерживаемый аргумент');
+  throw new Error(tx`N(): неподдерживаемый аргумент`);
 }
 
 export const ZERO = N(0), ONE = N(1), TWO = N(2);
@@ -201,7 +203,7 @@ export const ZERO = N(0), ONE = N(1), TWO = N(2);
  */
 export function sqrtNum(x, depth = 0) {
   const s = x.sign();
-  if (s < 0) throw new Error('Корень из отрицательного числа');
+  if (s < 0) throw new Error(tx`Корень из отрицательного числа`);
   if (s === 0) return ZERO;
   if (x.isRational()) {
     const [p, q] = x.rational();
@@ -337,7 +339,7 @@ export function fmtApprox(x, digits = 4) {
   if (!Number.isFinite(x)) return '';
   let s = x.toFixed(digits).replace(/0+$/, '').replace(/\.$/, '');
   if (s === '-0') s = '0';
-  return s.replace('.', ',').replace('-', '−');
+  return s.replace('.', DEC).replace('-', '−');
 }
 
 /** Нужно ли показывать приближение (для целых и коротких дробей оно лишнее) */
@@ -353,10 +355,10 @@ export function isPlain(v) { return v instanceof Num && v.isInteger(); }
 
 function parseExpr(src) {
   const s = String(src).replace(/\s+/g, '').replace(/sqrt/gi, '√').replace(/[−–]/g, '-').replace(/[×·]/g, '*').replace(/:/g, '/');
-  if (!s) throw new Error('Пустое значение');
+  if (!s) throw new Error(tx`Пустое значение`);
   let i = 0, sym = null;
   const peek = () => s[i];
-  const fail = () => { throw new Error(`Не удалось разобрать «${src}»`); };
+  const fail = () => { throw new Error(tx`Не удалось разобрать «${src}»`); };
   const isLetter = (c) => c !== undefined && /[a-zA-Z]/.test(c);
   const M = (v, d = 0) => ({ v, d });
 
@@ -366,7 +368,7 @@ function parseExpr(src) {
       const op = s[i++];
       const y = term();
       if (x.d !== y.d && !x.v.isZero() && !y.v.isZero()) {
-        throw new Error(`в «${src}» складываются величины разной размерности (например, буква и число без буквы) — размер должен быть пропорционален ${sym}: 2${sym}, ${sym}/2, ${sym}√3`);
+        throw new Error(tx`в «${src}» складываются величины разной размерности (например, буква и число без буквы) — размер должен быть пропорционален ${sym}: 2${sym}, ${sym}/2, ${sym}√3`);
       }
       x = M(op === '+' ? x.v.add(y.v) : x.v.sub(y.v), x.v.isZero() ? y.d : x.d);
     }
@@ -377,7 +379,7 @@ function parseExpr(src) {
     for (;;) {
       const c = peek();
       if (c === '*') { i++; const y = unary(); x = M(x.v.mul(y.v), x.d + y.d); }
-      else if (c === '/') { i++; const y = unary(); if (y.v.isZero()) throw new Error('Деление на ноль'); x = M(x.v.div(y.v), x.d - y.d); }
+      else if (c === '/') { i++; const y = unary(); if (y.v.isZero()) throw new Error(tx`Деление на ноль`); x = M(x.v.div(y.v), x.d - y.d); }
       else if (c === '√' || c === '(' || isLetter(c)) { const y = unary(); x = M(x.v.mul(y.v), x.d + y.d); }
       else return x;
     }
@@ -403,18 +405,18 @@ function parseExpr(src) {
     if (c === '√') {
       i++;
       const x = atom();
-      if (x.v.sign() < 0) throw new Error('Корень из отрицательного числа');
-      if (x.d % 2) throw new Error(`корень из буквы ${sym} не поддерживается — размер должен быть пропорционален самой букве`);
+      if (x.v.sign() < 0) throw new Error(tx`Корень из отрицательного числа`);
+      if (x.d % 2) throw new Error(tx`корень из буквы ${sym} не поддерживается — размер должен быть пропорционален самой букве`);
       const r = sqrtNum(x.v);
-      if (!r) throw new Error(`Корень в «${src}» не упрощается — такой размер не поддерживается`);
+      if (!r) throw new Error(tx`Корень в «${src}» не упрощается — такой размер не поддерживается`);
       return M(r, x.d / 2); // √(a²) = a, потому что a > 0
     }
     if (isLetter(c)) {
-      if (sym && sym !== c) throw new Error(`в размере встречаются две буквы, ${sym} и ${c}. Поддерживается одна буква-масштаб: все размеры должны быть пропорциональны ей (${sym}, 2${sym}, ${sym}√3)`);
+      if (sym && sym !== c) throw new Error(tx`в размере встречаются две буквы, ${sym} и ${c}. Поддерживается одна буква-масштаб: все размеры должны быть пропорциональны ей (${sym}, 2${sym}, ${sym}√3)`);
       sym = c; i++;
       return M(ONE, 1);
     }
-    if (c !== undefined && /\p{L}/u.test(c)) throw new Error(`«${c}» — не латинская буква; размер обозначается латинской буквой (a, b, h…)`);
+    if (c !== undefined && /\p{L}/u.test(c)) throw new Error(tx`«${c}» — не латинская буква; размер обозначается латинской буквой (a, b, h…)`);
     const m = /^(\d+)(?:[.,](\d+))?/.exec(s.slice(i));
     if (!m) fail();
     i += m[0].length;
@@ -433,7 +435,7 @@ export function parseQty(src) { return parseExpr(src); }
 /** Число без букв */
 export function parseNum(src) {
   const x = parseExpr(src);
-  if (x.sym) throw new Error(`в «${src}» есть буква, а здесь нужно число`);
+  if (x.sym) throw new Error(tx`в «${src}» есть буква, а здесь нужно число`);
   return x.v;
 }
 
@@ -444,6 +446,6 @@ export function parseNum(src) {
 export function parseDim(src) {
   const x = parseExpr(src);
   if (x.deg === 0) return { v: x.v, sym: null };
-  if (x.deg !== 1) throw new Error(`«${src}» — не длина: буква ${x.sym} должна входить в первой степени (${x.sym}, 2${x.sym}, ${x.sym}/2, ${x.sym}√3)`);
+  if (x.deg !== 1) throw new Error(tx`«${src}» — не длина: буква ${x.sym} должна входить в первой степени (${x.sym}, 2${x.sym}, ${x.sym}/2, ${x.sym}√3)`);
   return { v: x.v, sym: x.sym };
 }

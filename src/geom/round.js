@@ -4,12 +4,13 @@
 //
 // Система координат: ось тела — ось z, центр нижнего основания O — начало координат.
 // У шара начало координат — центр, диаметр AB лежит на оси z.
+import { tx } from '../i18n.js';
 import { N, ZERO, ONE, TWO, parseNum, rootOf, sqrtNum, sumVals, piVal, fmtVal, fmtNum, fmtApprox, valToNumber, isPlain } from '../math/num.js';
 import { sub, dot, cross, len2, lerp, scale, isZeroVec, eqVec } from '../math/vec.js';
 import { polygonArea } from './solids.js';
 import { EVAL, evaluate, classifyPolygon, POINT_POOL } from './construct.js';
 
-const NESTED = 'Координаты вершин сечения выражаются вложенными радикалами — точно построить такое сечение программа не может.';
+const NESTED = tx`Координаты вершин сечения выражаются вложенными радикалами — точно построить такое сечение программа не может.`;
 const THREE = N(3), FOUR = N(4);
 
 // ───────────────────────── точные углы, кратные 15° ─────────────────────────
@@ -25,7 +26,7 @@ function cosK(k) {
 const sinK = (k) => cosK(k - 6);
 function angleK(src) {
   const a = Number(src ?? 0);
-  if (!Number.isInteger(a) || a % ANGLE_STEP) throw new Error(`Угол должен быть кратен ${ANGLE_STEP}° — только для таких углов координаты точки выражаются через квадратные корни.`);
+  if (!Number.isInteger(a) || a % ANGLE_STEP) throw new Error(tx`Угол должен быть кратен ${ANGLE_STEP}° — только для таких углов координаты точки выражаются через квадратные корни.`);
   return a / ANGLE_STEP;
 }
 
@@ -43,13 +44,13 @@ export function buildRound(spec, p) {
     verts = [[ZERO, ZERO, ZERO], [ZERO, ZERO, r.neg()], [ZERO, ZERO, r]];
     volK = r.mul(r).mul(r).mul(FOUR).div(THREE);
     surface = piVal(r.sq().mul(FOUR));
-    info = [['Диаметр', h], ['Площадь большого круга', piVal(r.sq())]];
+    info = [[tx`Диаметр`, h], [tx`Площадь большого круга`, piVal(r.sq())]];
   } else {
     h = p.h;
     if (shape === 'cone') r1 = ZERO;
     if (shape === 'conefrustum') {
       r1 = p.r2;
-      if (r1.eq(r0)) throw new Error('Радиусы оснований равны — это уже не усечённый конус, а цилиндр.');
+      if (r1.eq(r0)) throw new Error(tx`Радиусы оснований равны — это уже не усечённый конус, а цилиндр.`);
     }
     names = ['O', shape === 'cone' ? 'S' : 'O₁'];
     verts = [[ZERO, ZERO, ZERO], [ZERO, ZERO, h]];
@@ -57,7 +58,7 @@ export function buildRound(spec, p) {
     volK = h.mul(r0.sq().add(r0.mul(r1)).add(r1.sq())).div(THREE);
     const lateral = mulRoot(r0.add(r1), l);
     surface = piVal(sumVals([r0.sq(), r1.sq(), lateral]));
-    info = [['Образующая', l], ['Площадь боковой поверхности', piVal(lateral)]];
+    info = [[tx`Образующая`, l], [tx`Площадь боковой поверхности`, piVal(lateral)]];
   }
   const z0 = verts[shape === 'ball' ? 1 : 0][2], z1 = z0.add(h);
   return {
@@ -76,27 +77,27 @@ export function rimPoint(S, base, k) {
 
 // ─────────────────────────────── инструменты ───────────────────────────────
 
-const P3 = ['1-я точка плоскости', '2-я точка плоскости', '3-я точка плоскости'];
-const P2 = ['1-я точка плоскости', '2-я точка плоскости'];
+const P3 = [tx`1-я точка плоскости`, tx`2-я точка плоскости`, tx`3-я точка плоскости`];
+const P2 = [tx`1-я точка плоскости`, tx`2-я точка плоскости`];
 const TOOLS = {
-  point: { title: 'Точка на фигуре', free: true, hint: 'Кликните по окружности основания, по боковой поверхности (точка ляжет на образующую) или по отмеченной точке' },
-  ratio: { title: 'Точка на отрезке', slots: ['начало отрезка', 'конец отрезка'] },
-  axial: { title: 'Осевое сечение', slots: [] },
-  level: { title: 'Сечение ∥ основанию', slots: ['точка, через которую пройдёт сечение'] },
-  chord: { title: 'Сечение ∥ оси', slots: P2 },
-  apexSec: { title: 'Сечение через вершину', slots: P2 },
-  plane3: { title: 'Сечение через три точки', slots: P3 },
-  rSphereIn: { title: 'Вписанный шар', slots: [] },
-  rSphereOut: { title: 'Описанный шар', slots: [] },
-  dist: { title: 'Расстояние', slots: ['первая точка', 'вторая точка'] },
-  angleLL: { title: 'Угол между прямыми', slots: ['1-я прямая: первая точка', '1-я прямая: вторая точка', '2-я прямая: первая точка', '2-я прямая: вторая точка'] },
-  perpLine: { title: 'Перпендикуляр к прямой', slots: ['точка, из которой опускаем', '1-я точка прямой', '2-я точка прямой'] },
+  point: { title: tx`Точка на фигуре`, free: true, hint: tx`Кликните по окружности основания, по боковой поверхности (точка ляжет на образующую) или по отмеченной точке` },
+  ratio: { title: tx`Точка на отрезке`, slots: [tx`начало отрезка`, tx`конец отрезка`] },
+  axial: { title: tx`Осевое сечение`, slots: [] },
+  level: { title: tx`Сечение ∥ основанию`, slots: [tx`точка, через которую пройдёт сечение`] },
+  chord: { title: tx`Сечение ∥ оси`, slots: P2 },
+  apexSec: { title: tx`Сечение через вершину`, slots: P2 },
+  plane3: { title: tx`Сечение через три точки`, slots: P3 },
+  rSphereIn: { title: tx`Вписанный шар`, slots: [] },
+  rSphereOut: { title: tx`Описанный шар`, slots: [] },
+  dist: { title: tx`Расстояние`, slots: [tx`первая точка`, tx`вторая точка`] },
+  angleLL: { title: tx`Угол между прямыми`, slots: [tx`1-я прямая: первая точка`, tx`1-я прямая: вторая точка`, tx`2-я прямая: первая точка`, tx`2-я прямая: вторая точка`] },
+  perpLine: { title: tx`Перпендикуляр к прямой`, slots: [tx`точка, из которой опускаем`, tx`1-я точка прямой`, tx`2-я точка прямой`] },
 };
 const BALL_TOOLS = {
   ...TOOLS,
-  point: { ...TOOLS.point, hint: 'Кликните по экватору шара или по отмеченной точке' },
-  axial: { ...TOOLS.axial, title: 'Сечение через центр' },
-  level: { ...TOOLS.level, title: 'Сечение ⟂ диаметру AB' },
+  point: { ...TOOLS.point, hint: tx`Кликните по экватору шара или по отмеченной точке` },
+  axial: { ...TOOLS.axial, title: tx`Сечение через центр` },
+  level: { ...TOOLS.level, title: tx`Сечение ⟂ диаметру AB` },
 };
 
 export const roundTools = (shape) => (shape === 'ball' ? BALL_TOOLS : TOOLS);
@@ -104,10 +105,10 @@ export const roundTools = (shape) => (shape === 'ball' ? BALL_TOOLS : TOOLS);
 export function roundToolGroups(shape) {
   const sections = ['axial', 'level', ...(shape === 'cylinder' ? ['chord'] : shape === 'cone' ? ['apexSec'] : []), 'plane3'];
   return [
-    ['Точки', ['point', 'ratio']],
-    ['Сечения', sections],
-    ...(shape === 'ball' ? [] : [['Шары', ['rSphereIn', 'rSphereOut']]]),
-    ['Измерения', ['dist', 'angleLL', 'perpLine']],
+    [tx`Точки`, ['point', 'ratio']],
+    [tx`Сечения`, sections],
+    ...(shape === 'ball' ? [] : [[tx`Шары`, ['rSphereIn', 'rSphereOut']]]),
+    [tx`Измерения`, ['dist', 'angleLL', 'perpLine']],
   ];
 }
 
@@ -150,7 +151,7 @@ function polygonSection(it, ctx, pl, pts, notes) {
   const sides = pts.map((p, i) => rootOf(len2(sub(pts[(i + 1) % pts.length], p))));
   return {
     title: pl.title, notes,
-    rows: [text('Форма', `${classifyPolygon(pts)} ${names.join('')}`), row('Площадь', polygonArea(pts)), row('Периметр', sumVals(sides))],
+    rows: [text(tx`Форма`, `${classifyPolygon(pts)} ${names.join('')}`), row(tx`Площадь`, polygonArea(pts)), row(tx`Периметр`, sumVals(sides))],
     draw: { polys: [{ pts, cls: 'section' }], segs: pts.map((p, i) => ({ a: p, b: pts[(i + 1) % pts.length], cls: 'main' })) },
     section: { pts, names, sides, n: pl.n, d: pl.d, onFace: false, given: [] },
   };
@@ -159,31 +160,31 @@ function polygonSection(it, ctx, pl, pts, notes) {
 /** Сечение плоскостью z = const, перпендикулярной оси: круг */
 function levelSection(it, ctx, z, title, via) {
   const S = ctx.solid, ball = S.shape === 'ball';
-  if (z.cmp(S.z0) < 0 || z.cmp(S.z1) > 0) return { title, error: 'Плоскость проходит мимо фигуры: сечения нет.' };
+  if (z.cmp(S.z0) < 0 || z.cmp(S.z1) > 0) return { title, error: tx`Плоскость проходит мимо фигуры: сечения нет.` };
   const rad = ball ? null : S.r0.add(S.r1.sub(S.r0).mul(z).div(S.h));
   const rho2 = ball ? S.r0.sq().sub(z.sq()) : rad.sq();
   if (rho2.isZero()) {
     const at = ball ? (z.sign() < 0 ? 'A' : 'B') : 'S';
-    return { title, error: ball ? `Плоскость касается шара в точке ${at}: сечения нет.` : 'Плоскость проходит через вершину S и имеет с конусом единственную общую точку: сечения нет.' };
+    return { title, error: ball ? tx`Плоскость касается шара в точке ${at}: сечения нет.` : tx`Плоскость проходит через вершину S и имеет с конусом единственную общую точку: сечения нет.` };
   }
   const c = [ZERO, ZERO, z];
   const O = ctx.reg(it, 'O', c, 'O');
   const rho = rootOf(rho2);
   const rows = [
-    text('Форма', ball && z.isZero() ? `большой круг с центром ${O.name}` : `круг с центром ${O.name}`),
-    row('Радиус', rho), row('Площадь', piVal(rho2)), row('Длина окружности', piVal(mulRoot(TWO, rho))),
+    text(tx`Форма`, ball && z.isZero() ? tx`большой круг с центром ${O.name}` : tx`круг с центром ${O.name}`),
+    row(tx`Радиус`, rho), row(tx`Площадь`, piVal(rho2)), row(tx`Длина окружности`, piVal(mulRoot(TWO, rho))),
   ];
   const notes = [];
   if (ball) {
     const hh = z.add(S.r0); // высота сегмента со стороны A
-    rows.push(...volumeRows(S, hh.sq().mul(S.r0.mul(THREE).sub(hh)).div(THREE), ['сегмент с точкой A', 'сегмент с точкой B']));
-    if (!z.isZero()) rows.push(row('Расстояние от центра шара', z.sign() < 0 ? z.neg() : z));
+    rows.push(...volumeRows(S, hh.sq().mul(S.r0.mul(THREE).sub(hh)).div(THREE), [tx`сегмент с точкой A`, tx`сегмент с точкой B`]));
+    if (!z.isZero()) rows.push(row(tx`Расстояние от центра шара`, z.sign() < 0 ? z.neg() : z));
   } else if (z.eq(S.z0) || z.eq(S.z1)) {
-    notes.push('Плоскость содержит основание: сечение совпадает с ним и не делит фигуру на части.');
+    notes.push(tx`Плоскость содержит основание: сечение совпадает с ним и не делит фигуру на части.`);
   } else {
-    const top = S.shape === 'cone' ? 'часть с вершиной S' : 'часть у верхнего основания';
-    rows.push(...volumeRows(S, z.mul(S.r0.sq().add(S.r0.mul(rad)).add(rad.sq())).div(THREE), ['часть у нижнего основания', top]));
-    if (S.shape !== 'cylinder') notes.push(`Сечение подобно нижнему основанию с коэффициентом ${fmtNum(rad.div(S.r0))}.`);
+    const top = S.shape === 'cone' ? tx`часть с вершиной S` : tx`часть у верхнего основания`;
+    rows.push(...volumeRows(S, z.mul(S.r0.sq().add(S.r0.mul(rad)).add(rad.sq())).div(THREE), [tx`часть у нижнего основания`, top]));
+    if (S.shape !== 'cylinder') notes.push(tx`Сечение подобно нижнему основанию с коэффициентом ${fmtNum(rad.div(S.r0))}.`);
   }
   const draw = { circs: [{ c, n: [ZERO, ZERO, ONE], rho: Math.sqrt(rho2.toNumber()), cls: 'main', fill: true }] };
   if (via && len2(sub(via.pos, c)).eq(rho2)) draw.segs = [{ a: c, b: via.pos, cls: 'aux' }];
@@ -203,18 +204,18 @@ function planeSection(it, ctx, pl) {
 
   if (S.shape === 'ball') {
     const nn = len2(pl.n), dist2 = pl.d.sq().div(nn), rho2 = S.r0.sq().sub(dist2);
-    if (rho2.sign() < 0) return { title, error: `Плоскость проходит мимо шара: расстояние от центра до неё ${fmtVal(rootOf(dist2))} больше радиуса.`, draw: ghost };
-    if (rho2.isZero()) return { title, error: 'Плоскость касается шара: у них единственная общая точка, сечения нет.', draw: ghost };
+    if (rho2.sign() < 0) return { title, error: tx`Плоскость проходит мимо шара: расстояние от центра до неё ${fmtVal(rootOf(dist2))} больше радиуса.`, draw: ghost };
+    if (rho2.isZero()) return { title, error: tx`Плоскость касается шара: у них единственная общая точка, сечения нет.`, draw: ghost };
     const c = scale(pl.n, pl.d.div(nn));
     const O = ctx.reg(it, 'O', c, 'O');
     const rho = rootOf(rho2);
     const rows = [
-      text('Форма', dist2.isZero() ? `большой круг с центром ${O.name}` : `круг с центром ${O.name}`),
-      row('Радиус', rho), row('Площадь', piVal(rho2)), row('Длина окружности', piVal(mulRoot(TWO, rho))),
+      text(tx`Форма`, dist2.isZero() ? tx`большой круг с центром ${O.name}` : tx`круг с центром ${O.name}`),
+      row(tx`Радиус`, rho), row(tx`Площадь`, piVal(rho2)), row(tx`Длина окружности`, piVal(mulRoot(TWO, rho))),
     ];
-    if (!dist2.isZero()) rows.push(row('Расстояние от центра шара', rootOf(dist2)));
+    if (!dist2.isZero()) rows.push(row(tx`Расстояние от центра шара`, rootOf(dist2)));
     return {
-      title, rows, notes: ['Любое сечение шара плоскостью — круг; его радиус ρ = √(R² − d²), где d — расстояние от центра шара до плоскости.'],
+      title, rows, notes: [tx`Любое сечение шара плоскостью — круг; его радиус ρ = √(R² − d²), где d — расстояние от центра шара до плоскости.`],
       draw: { ...ghost, circs: [{ c, n: pl.n, rho: Math.sqrt(rho2.toNumber()), cls: 'main', fill: true }] },
     };
   }
@@ -226,15 +227,15 @@ function planeSection(it, ctx, pl) {
   if (alongAxis ? (S.shape === 'cylinder' || pl.d.isZero()) : throughApex) {
     // Плоскость пересекает боковую поверхность по образующим: сечение — многоугольник
     const bot = chordEnds(nx, ny, pl.d, S.r0, ZERO);
-    if (bot.sign < 0) return { title, error: `${pl.label} не пересекает фигуру: сечения нет.`, draw: ghost };
-    if (bot.sign === 0) return { title, error: `${pl.label} касается боковой поверхности по образующей: сечение вырождается в отрезок.`, draw: ghost };
+    if (bot.sign < 0) return { title, error: tx`${pl.label} не пересекает фигуру: сечения нет.`, draw: ghost };
+    if (bot.sign === 0) return { title, error: tx`${pl.label} касается боковой поверхности по образующей: сечение вырождается в отрезок.`, draw: ghost };
     const pts = [bot.a, bot.b];
     if (S.r1.isZero()) pts.push(ctx.get('v1').pos);
     else { const top = chordEnds(nx, ny, pl.d.sub(nz.mul(S.h)), S.r1, S.h); pts.push(top.b, top.a); }
     const notes = [];
-    if (alongAxis && pl.d.isZero()) notes.push('Плоскость содержит ось фигуры — это осевое сечение.');
-    else if (alongAxis) notes.push(`Плоскость параллельна оси и удалена от неё на ${fmtVal(rootOf(pl.d.sq().div(m2)))}; боковые стороны прямоугольника — образующие цилиндра.`);
-    else notes.push(S.shape === 'cone' ? 'Плоскость проходит через вершину конуса: боковые стороны сечения — образующие.' : 'Плоскость проходит через вершину полного конуса: боковые стороны сечения лежат на образующих.');
+    if (alongAxis && pl.d.isZero()) notes.push(tx`Плоскость содержит ось фигуры — это осевое сечение.`);
+    else if (alongAxis) notes.push(tx`Плоскость параллельна оси и удалена от неё на ${fmtVal(rootOf(pl.d.sq().div(m2)))}; боковые стороны прямоугольника — образующие цилиндра.`);
+    else notes.push(S.shape === 'cone' ? tx`Плоскость проходит через вершину конуса: боковые стороны сечения — образующие.` : tx`Плоскость проходит через вершину полного конуса: боковые стороны сечения лежат на образующих.`);
     return polygonSection(it, ctx, pl, pts, notes);
   }
 
@@ -242,29 +243,29 @@ function planeSection(it, ctx, pl) {
   const levels = [[ZERO, S.r0], [S.h, S.r1]].map(([z, rad]) => [nz.mul(z).sub(pl.d), m2.mul(rad.sq())]);
   const hi = Math.max(...levels.map(([c, q]) => signWithRoot(c, q, 1)));
   const lo = Math.min(...levels.map(([c, q]) => signWithRoot(c, q, -1)));
-  if (hi <= 0 || lo >= 0) return { title, error: `${pl.label} проходит мимо фигуры или только касается её: сечения нет.`, draw: ghost };
+  if (hi <= 0 || lo >= 0) return { title, error: tx`${pl.label} проходит мимо фигуры или только касается её: сечения нет.`, draw: ghost };
   let curve;
-  if (S.shape === 'cylinder') curve = 'эллипс';
+  if (S.shape === 'cylinder') curve = tx`эллипс`;
   else {
     // сравниваем наклон плоскости к оси с наклоном образующей
     const dr2 = S.r0.sub(S.r1).sq();
     const k = nz.sq().mul(dr2.add(S.h.sq())).cmp(len2(pl.n).mul(dr2));
-    curve = k > 0 ? 'эллипс' : k === 0 ? 'парабола' : 'гипербола (одна её ветвь)';
+    curve = k > 0 ? tx`эллипс` : k === 0 ? tx`парабола` : tx`гипербола (одна её ветвь)`;
   }
   const cutsBase = levels.some(([c, q]) => !q.isZero() && c.sq().cmp(q) < 0);
-  const why = alongAxis ? 'Плоскость параллельна оси конуса, но не содержит её' : 'Плоскость наклонена к оси';
+  const why = alongAxis ? tx`Плоскость параллельна оси конуса, но не содержит её` : tx`Плоскость наклонена к оси`;
   return {
-    title, badge: 'не поддерживается', draw: ghost,
+    title, badge: tx`не поддерживается`, draw: ghost,
     notes: [
-      `${why}: линия пересечения с боковой поверхностью — ${curve}.${cutsBase ? ' Плоскость задевает основание, поэтому в сечении только часть этой кривой, замкнутая хордой.' : ''}`,
-      'Такие сечения программа не строит: кривую пришлось бы рисовать и измерять приближённо, а здесь всё считается точно. Поддерживаются осевое сечение, сечение, параллельное основанию, сечение цилиндра, параллельное оси, и сечение конуса через вершину.',
+      tx`${why}: линия пересечения с боковой поверхностью — ${curve}.${cutsBase ? tx` Плоскость задевает основание, поэтому в сечении только часть этой кривой, замкнутая хордой.` : ''}`,
+      tx`Такие сечения программа не строит: кривую пришлось бы рисовать и измерять приближённо, а здесь всё считается точно. Поддерживаются осевое сечение, сечение, параллельное основанию, сечение цилиндра, параллельное оси, и сечение конуса через вершину.`,
     ],
   };
 }
 
 // ─────────────────────────────── построения ───────────────────────────────
 
-const where = (S, z) => (z.cmp(S.z0) < 0 || z.cmp(S.z1) > 0 ? 'вне фигуры' : z.eq(S.z0) || z.eq(S.z1) ? 'в плоскости основания' : 'внутри фигуры');
+const where = (S, z) => (z.cmp(S.z0) < 0 || z.cmp(S.z1) > 0 ? tx`вне фигуры` : z.eq(S.z0) || z.eq(S.z1) ? tx`в плоскости основания` : tx`внутри фигуры`);
 
 const ROUND = {
   point(it, ctx) {
@@ -273,59 +274,59 @@ const ROUND = {
     const k = angleK(d.ang), ball = S.shape === 'ball';
     let pos, desc, draw = {};
     if (d.t === 'circ') {
-      if (d.base && (ball || S.r1.isZero())) throw new Error('У этой фигуры нет верхнего основания.');
+      if (d.base && (ball || S.r1.isZero())) throw new Error(tx`У этой фигуры нет верхнего основания.`);
       pos = rimPoint(S, d.base, k);
-      desc = `${ball ? 'на экваторе шара' : `на окружности ${d.base ? 'верхнего' : 'нижнего'} основания`}, угол поворота ${k * ANGLE_STEP}°`;
+      desc = tx`${ball ? tx`на экваторе шара` : tx`на окружности ${d.base ? tx`верхнего` : tx`нижнего`} основания`}, угол поворота ${k * ANGLE_STEP}°`;
       draw = { segs: [{ a: [ZERO, ZERO, pos[2]], b: pos, cls: 'aux' }] };
     } else {
-      if (ball) throw new Error('У шара нет образующих.');
+      if (ball) throw new Error(tx`У шара нет образующих.`);
       const m = parseNum(d.m), n = parseNum(d.n);
-      if (m.sign() < 0 || n.sign() < 0 || m.add(n).isZero()) throw new Error('Отношение должно состоять из неотрицательных чисел, не равных нулю одновременно.');
+      if (m.sign() < 0 || n.sign() < 0 || m.add(n).isZero()) throw new Error(tx`Отношение должно состоять из неотрицательных чисел, не равных нулю одновременно.`);
       const a = rimPoint(S, 0, k), b = rimPoint(S, 1, k);
       pos = lerp(a, b, m.div(m.add(n)));
-      desc = `на образующей (угол поворота ${k * ANGLE_STEP}°), делит её в отношении ${fmtNum(m)} : ${fmtNum(n)}, считая от нижнего основания`;
+      desc = tx`на образующей (угол поворота ${k * ANGLE_STEP}°), делит её в отношении ${fmtNum(m)} : ${fmtNum(n)}, считая от нижнего основания`;
       draw = { segs: [{ a, b, cls: 'aux' }] };
     }
     ctx.points.set(it.id, { ref: it.id, name: it.name, pos, role: 'user', item: it.id });
-    return { title: `Точка ${it.name}`, rows: [text('Положение', desc)], draw };
+    return { title: tx`Точка ${it.name}`, rows: [text(tx`Положение`, desc)], draw };
   },
 
   axial(it, ctx) {
     const k = angleK(it.def?.ang);
     const n = [sinK(k).neg(), cosK(k), ZERO];
-    return planeSection(it, ctx, { n, d: ZERO, given: [], pool: 'ABCDEFGH', label: 'Плоскость', title: ctx.solid.shape === 'ball' ? 'Сечение через центр шара' : 'Осевое сечение' });
+    return planeSection(it, ctx, { n, d: ZERO, given: [], pool: 'ABCDEFGH', label: tx`Плоскость`, title: ctx.solid.shape === 'ball' ? tx`Сечение через центр шара` : tx`Осевое сечение` });
   },
 
   level(it, ctx) {
     const P = ctx.get(it.refs[0]);
-    return levelSection(it, ctx, P.pos[2], `Сечение через ${P.name} ${ctx.solid.shape === 'ball' ? '⟂ диаметру AB' : '∥ основанию'}`, P);
+    return levelSection(it, ctx, P.pos[2], tx`Сечение через ${P.name} ${ctx.solid.shape === 'ball' ? tx`⟂ диаметру AB` : tx`∥ основанию`}`, P);
   },
 
   chord(it, ctx) {
     const [P, Q] = it.refs.map((r) => ctx.get(r));
     const u = sub(Q.pos, P.pos), n = [u[1], u[0].neg(), ZERO];
-    if (isZeroVec(n)) throw new Error(eqVec(P.pos, Q.pos) ? `Точки ${P.name} и ${Q.name} совпадают.` : `Прямая ${P.name}${Q.name} параллельна оси — через неё проходит бесконечно много плоскостей, параллельных оси.`);
-    return planeSection(it, ctx, { n, d: dot(n, P.pos), given: [P, Q], label: 'Плоскость', title: `Сечение через ${P.name}${Q.name} ∥ оси` });
+    if (isZeroVec(n)) throw new Error(eqVec(P.pos, Q.pos) ? tx`Точки ${P.name} и ${Q.name} совпадают.` : tx`Прямая ${P.name}${Q.name} параллельна оси — через неё проходит бесконечно много плоскостей, параллельных оси.`);
+    return planeSection(it, ctx, { n, d: dot(n, P.pos), given: [P, Q], label: tx`Плоскость`, title: tx`Сечение через ${P.name}${Q.name} ∥ оси` });
   },
 
   apexSec(it, ctx) {
     const [P, Q] = it.refs.map((r) => ctx.get(r)), A = ctx.get('v1');
     const n = cross(sub(P.pos, A.pos), sub(Q.pos, A.pos));
-    if (isZeroVec(n)) throw new Error(`Точки ${P.name}, ${Q.name} и вершина ${A.name} лежат на одной прямой — плоскость не определена.`);
-    return planeSection(it, ctx, { n, d: dot(n, A.pos), given: [A, P, Q], label: 'Плоскость', title: `Сечение (${A.name}${P.name}${Q.name})` });
+    if (isZeroVec(n)) throw new Error(tx`Точки ${P.name}, ${Q.name} и вершина ${A.name} лежат на одной прямой — плоскость не определена.`);
+    return planeSection(it, ctx, { n, d: dot(n, A.pos), given: [A, P, Q], label: tx`Плоскость`, title: tx`Сечение (${A.name}${P.name}${Q.name})` });
   },
 
   plane3(it, ctx) {
     const [a, b, c] = it.refs.map((r) => ctx.get(r));
     const n = cross(sub(b.pos, a.pos), sub(c.pos, a.pos));
-    if (isZeroVec(n)) throw new Error(`Точки ${a.name}, ${b.name} и ${c.name} лежат на одной прямой (или совпадают) — плоскость ими не задаётся.`);
+    if (isZeroVec(n)) throw new Error(tx`Точки ${a.name}, ${b.name} и ${c.name} лежат на одной прямой (или совпадают) — плоскость ими не задаётся.`);
     const name = `(${a.name}${b.name}${c.name})`;
-    return planeSection(it, ctx, { n, d: dot(n, a.pos), given: [a, b, c], label: `Плоскость ${name}`, title: `Сечение ${name}` });
+    return planeSection(it, ctx, { n, d: dot(n, a.pos), given: [a, b, c], label: tx`Плоскость ${name}`, title: tx`Сечение ${name}` });
   },
 
   rSphereIn(it, ctx) {
-    const S = ctx.solid, { r0, r1, h } = S, title = 'Вписанный шар';
-    if (S.shape === 'ball') throw new Error('Фигура сама является шаром.');
+    const S = ctx.solid, { r0, r1, h } = S, title = tx`Вписанный шар`;
+    if (S.shape === 'ball') throw new Error(tx`Фигура сама является шаром.`);
     const base = [ZERO, ZERO, ZERO], top = [ZERO, ZERO, h];
     const touch = (c, r, z, rad) => ({ spheres: [{ c, r: r.toNumber() }], circs: [{ c: [ZERO, ZERO, z], n: [ZERO, ZERO, ONE], rho: rad.toNumber(), cls: 'aux' }] });
     if (S.shape === 'cylinder') {
@@ -334,30 +335,30 @@ const ROUND = {
         return {
           title, absent: true,
           notes: [
-            `Вписанного шара не существует. Шар, касающийся обоих оснований, имеет диаметр h = ${fmtNum(h)}, а шар, касающийся боковой поверхности по окружности, — диаметр 2r = ${fmtNum(r0.mul(TWO))}. ${k < 0 ? 'Шар между основаниями не достаёт до боковой поверхности.' : 'Шар, касающийся боковой поверхности, не достаёт до оснований.'}`,
-            'В цилиндр можно вписать шар, только если высота равна диаметру основания (осевое сечение — квадрат).',
+            tx`Вписанного шара не существует. Шар, касающийся обоих оснований, имеет диаметр h = ${fmtNum(h)}, а шар, касающийся боковой поверхности по окружности, — диаметр 2r = ${fmtNum(r0.mul(TWO))}. ${k < 0 ? tx`Шар между основаниями не достаёт до боковой поверхности.` : tx`Шар, касающийся боковой поверхности, не достаёт до оснований.`}`,
+            tx`В цилиндр можно вписать шар, только если высота равна диаметру основания (осевое сечение — квадрат).`,
           ],
         };
       }
       const c = [ZERO, ZERO, r0], O = ctx.reg(it, 'O', c, 'O');
       return {
-        title, rows: [row('Радиус r', r0), text('Центр', `точка ${O.name} — середина оси`)],
-        notes: ['Шар касается оснований в их центрах, а боковой поверхности — по окружности (показана).'],
+        title, rows: [row(tx`Радиус r`, r0), text(tx`Центр`, tx`точка ${O.name} — середина оси`)],
+        notes: [tx`Шар касается оснований в их центрах, а боковой поверхности — по окружности (показана).`],
         draw: { ...touch(c, r0, r0, r0), dots: [base, top] },
       };
     }
     const l = sqrtNum(h.sq().add(r0.sub(r1).sq()));
-    if (!l) throw new Error('Длина образующей выражается вложенным радикалом — точно найти вписанный шар программа не может.');
+    if (!l) throw new Error(tx`Длина образующей выражается вложенным радикалом — точно найти вписанный шар программа не может.`);
     if (S.shape === 'cone') {
       // в осевом сечении — окружность, вписанная в равнобедренный треугольник: r = S/p
       const r = r0.mul(h).div(r0.add(l));
       const c = [ZERO, ZERO, r], O = ctx.reg(it, 'O', c, 'O');
       const t = r0.div(l); // точка касания делит образующую: отрезок касательной от основания равен радиусу основания
       return {
-        title, rows: [row('Радиус r', r), text('Центр', `точка ${O.name} на оси конуса`)],
+        title, rows: [row(tx`Радиус r`, r), text(tx`Центр`, tx`точка ${O.name} на оси конуса`)],
         notes: [
-          `В осевом сечении это окружность, вписанная в равнобедренный треугольник с основанием ${fmtNum(r0.mul(TWO))} и боковой стороной ${fmtNum(l)}: r = R·h / (R + l).`,
-          'Шар касается основания в его центре, а боковой поверхности — по окружности (показана). В конус шар можно вписать всегда.',
+          tx`В осевом сечении это окружность, вписанная в равнобедренный треугольник с основанием ${fmtNum(r0.mul(TWO))} и боковой стороной ${fmtNum(l)}: r = R·h / (R + l).`,
+          tx`Шар касается основания в его центре, а боковой поверхности — по окружности (показана). В конус шар можно вписать всегда.`,
         ],
         draw: { ...touch(c, r, h.mul(t), r0.mul(ONE.sub(t))), dots: [base] },
       };
@@ -368,32 +369,32 @@ const ROUND = {
       return {
         title, absent: true,
         notes: [
-          `Вписанного шара не существует. В осевом сечении шар даёт окружность, вписанную в равнобедренную трапецию, а это возможно, только если боковая сторона равна сумме половин оснований: l = r + r₁. Здесь l = ${fmtNum(l)}, а r + r₁ = ${fmtNum(sum)}.`,
-          'Равносильное условие: h² = 4·r·r₁.',
+          tx`Вписанного шара не существует. В осевом сечении шар даёт окружность, вписанную в равнобедренную трапецию, а это возможно, только если боковая сторона равна сумме половин оснований: l = r + r₁. Здесь l = ${fmtNum(l)}, а r + r₁ = ${fmtNum(sum)}.`,
+          tx`Равносильное условие: h² = 4·r·r₁.`,
         ],
       };
     }
     const r = h.div(TWO), c = [ZERO, ZERO, r], O = ctx.reg(it, 'O', c, 'O');
     const t = r0.div(l);
     return {
-      title, rows: [row('Радиус r', r), text('Центр', `точка ${O.name} — середина оси`)],
-      notes: ['Образующая равна сумме радиусов оснований (l = r + r₁), поэтому шар существует. Он касается оснований в их центрах, а боковой поверхности — по окружности (показана).'],
+      title, rows: [row(tx`Радиус r`, r), text(tx`Центр`, tx`точка ${O.name} — середина оси`)],
+      notes: [tx`Образующая равна сумме радиусов оснований (l = r + r₁), поэтому шар существует. Он касается оснований в их центрах, а боковой поверхности — по окружности (показана).`],
       draw: { ...touch(c, r, h.mul(t), r0.add(r1.sub(r0).mul(t))), dots: [base, top] },
     };
   },
 
   rSphereOut(it, ctx) {
-    const S = ctx.solid, { r0, r1, h } = S, title = 'Описанный шар';
-    if (S.shape === 'ball') throw new Error('Фигура сама является шаром.');
+    const S = ctx.solid, { r0, r1, h } = S, title = tx`Описанный шар`;
+    if (S.shape === 'ball') throw new Error(tx`Фигура сама является шаром.`);
     // центр на оси, равноудалён от окружностей оснований (у конуса — от вершины): z² + r² = (h − z)² + r₁²
     const z = h.sq().add(r1.sq()).sub(r0.sq()).div(h.mul(TWO));
     const R2 = r0.sq().add(z.sq());
     const c = [ZERO, ZERO, z], O = ctx.reg(it, 'O', c, 'O');
-    const through = S.shape === 'cone' ? 'через вершину и окружность основания' : 'через окружности обоих оснований';
+    const through = S.shape === 'cone' ? tx`через вершину и окружность основания` : tx`через окружности обоих оснований`;
     return {
       title,
-      rows: [row('Радиус R', rootOf(R2)), text('Центр', `точка ${O.name} на оси (${where(S, z)})`)],
-      notes: [`Шар проходит ${through}. В осевом сечении это окружность, описанная около ${S.shape === 'cone' ? 'равнобедренного треугольника' : S.shape === 'cylinder' ? 'прямоугольника' : 'равнобедренной трапеции'}; такой шар существует всегда.`],
+      rows: [row(tx`Радиус R`, rootOf(R2)), text(tx`Центр`, tx`точка ${O.name} на оси (${where(S, z)})`)],
+      notes: [tx`Шар проходит ${through}. В осевом сечении это окружность, описанная около ${S.shape === 'cone' ? tx`равнобедренного треугольника` : S.shape === 'cylinder' ? tx`прямоугольника` : tx`равнобедренной трапеции`}; такой шар существует всегда.`],
       draw: { spheres: [{ c, r: Math.sqrt(R2.toNumber()) }] },
     };
   },

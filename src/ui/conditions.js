@@ -1,5 +1,5 @@
 // Условия задачи: «площадь сечения = 12» или «HA = √2» вместо размера — фигура подстраивается.
-import { UNIT, fittable, unknownChoices, relevantItems, condsStatus, freeDeps } from '../geom/fit.js';
+import { UNIT, fittable, unknownChoices, relevantItems, condsStatus, freeDeps, rowWord } from '../geom/fit.js';
 import { KINDS, specUnit, relabel, subscript } from '../geom/solids.js';
 import { $, app, ui, refresh, commit, newId, nextColor } from './store.js';
 import { COLORS } from './scene.js';
@@ -7,6 +7,7 @@ import { toast } from './notify.js';
 import { solveInBackground } from './solver.js';
 import { esc, helpHtml } from './util.js';
 import { icon } from './icons.js';
+import { tx } from '../i18n.js';
 
 /** Подсказка «Как …»: раскрытые пользователем остаются раскрытыми */
 const help = (key, summary, body) => helpHtml(key, summary, body, ui.helpOpen.has(key));
@@ -71,10 +72,10 @@ export function updateDeps() {
   depsKey = key;
   try { deps = freeDeps(app.state.spec, app.state.items, app.state.conds, keys); } catch { deps = null; }
 }
-const freeNames = () => unpairedFree().map((k) => `«${unknownLabel(k)}»`).join(', ');
+const freeNames = () => unpairedFree().map((k) => tx`«${unknownLabel(k)}»`).join(', ');
 export function depMark(key) {
   if (!deps?.has(key)) return '';
-  return ` <span class="dep" title="Значение посчитано при текущем значении незаданного размера; при другом оно будет другим">зависит от ${esc(freeNames())}</span>`;
+  return ` <span class="dep" title="${tx`Значение посчитано при текущем значении незаданного размера; при другом оно будет другим`}">${tx`зависит от ${esc(freeNames())}`}</span>`;
 }
 
 const fitKey = (owner, key) => `${owner}|${key}`;
@@ -83,13 +84,13 @@ const condOf = (key) => app.state.conds.find((c) => c.key === key);
 export function fitBtn(owner, key, row) {
   if (app.solid.round || app.specError || !fittable(row)) return '';
   const k = fitKey(owner, key), c = condOf(k), on = ui.fit?.key === k;
-  const title = c ? `Условие задачи: ${c.text} — изменить` : 'Задать это значение из условия задачи';
-  return ` <button class="fitbtn${on ? ' on' : ''}${c ? ' has' : ''}" data-fitopen="${esc(k)}" data-deg="${row.deg}" data-word="${esc(String(row.k ?? '').split(/\s/)[0])}" title="${esc(title)}" aria-label="${esc(title)}">${icon(c ? 'pin' : 'pencil')}</button>`;
+  const title = c ? tx`Условие задачи: ${c.text} — изменить` : tx`Задать это значение из условия задачи`;
+  return ` <button class="fitbtn${on ? ' on' : ''}${c ? ' has' : ''}" data-fitopen="${esc(k)}" data-deg="${row.deg}" data-word="${esc(rowWord(row.k ?? ''))}" title="${esc(title)}" aria-label="${esc(title)}">${icon(c ? 'pin' : 'pencil')}</button>`;
 }
 
 const rlNow = (t) => relabel(t, app.solid.defaultNames, app.solid.names);
 function unknownLabel(u) {
-  if (u === UNIT) return specUnit(app.state.spec) || 'масштаб';
+  if (u === UNIT) return specUnit(app.state.spec) || tx`масштаб`;
   const ch = unknownChoices(app.state.spec).find(([k]) => k === u);
   return ch ? rlNow(ch[1]) : u;
 }
@@ -98,20 +99,21 @@ function unknownLabel(u) {
 function condLabel(c) {
   const t = c.target;
   if (t.src === 'figure') {
-    if (t.key === 'volume') return 'Объём фигуры';
-    if (t.key === 'surface') return 'Площадь поверхности';
-    return app.solid.info?.[+t.key.split(':')[1]]?.[0] || 'Величина фигуры';
+    if (t.key === 'volume') return tx`Объём фигуры`;
+    if (t.key === 'surface') return tx`Площадь поверхности`;
+    return app.solid.info?.[+t.key.split(':')[1]]?.[0] || tx`Величина фигуры`;
   }
   const res = app.ctx.results.get(t.id);
   const row = res?.rows[t.idx];
-  return `${res?.title || 'Построение'}: ${(row?.k ?? t.word).replace(/^Угол φ$/, 'угол')}`;
+  const k = row?.k ?? tx(t.word);
+  return `${res?.title || tx`Построение`}: ${k === tx`Угол φ` ? tx`угол` : k}`;
 }
 
 function freeNote() {
   const keys = unpairedFree();
   if (!keys.length) return '';
   const vals = keys.map((k) => `${esc(unknownLabel(k))} = ${esc(app.state.spec.p[k])}`).join(', ');
-  return `<p class="fine freenote">Не задано (?): взято ${vals}. ${deps === null ? 'Проверить, какие ответы от этого зависят, не удалось.' : deps.size ? 'Ответы с пометкой «зависит от …» при другом значении будут другими; остальные от него не зависят.' : 'Ни один ответ от этого размера не зависит.'}</p>`;
+  return `<p class="fine freenote">${tx`Не задано (?): взято ${vals}.`} ${deps === null ? tx`Проверить, какие ответы от этого зависят, не удалось.` : deps.size ? tx`Ответы с пометкой «зависит от …» при другом значении будут другими; остальные от него не зависят.` : tx`Ни один ответ от этого размера не зависит.`}</p>`;
 }
 
 export function condsHtml() {
@@ -124,10 +126,10 @@ export function condsHtml() {
 function givenForm() {
   const g = ui.given;
   return `<form class="given" data-givenform>
-    <label class="field"><span>Дано из условия — текстом</span><input data-given value="${esc(g.text)}" placeholder="HA = √2, HC = 4" spellcheck="false" autocomplete="off"></label>
-    <button type="submit"${g.busy ? ' disabled' : ''}>${g.busy ? 'Ищем…' : 'Добавить'}</button>
+    <label class="field"><span>${tx`Дано из условия — текстом`}</span><input data-given value="${esc(g.text)}" placeholder="HA = √2, HC = 4" spellcheck="false" autocomplete="off"></label>
+    <button type="submit"${g.busy ? ' disabled' : ''}>${g.busy ? tx`Ищем…` : tx`Добавить`}</button>
     ${g.err ? `<p class="err">${esc(g.err)}</p>` : ''}
-    ${help('given', 'Как записать условие', '<p class="fine">Отрезок — по именам точек на чертеже (<code>HA = √2</code>, <code>SC = 5</code>), объём — <code>V = 36</code>. Нужной точки нет — сначала постройте её (например, перпендикуляр BH). Неизвестные размеры выбираются сами: сначала отмеченные знаком <code>?</code>, потом высота, сторона…</p>')}
+    ${help('given', tx`Как записать условие`, `<p class="fine">${tx`Отрезок — по именам точек на чертеже (<code>HA = √2</code>, <code>SC = 5</code>), объём — <code>V = 36</code>. Нужной точки нет — сначала постройте её (например, перпендикуляр BH). Неизвестные размеры выбираются сами: сначала отмеченные знаком <code>?</code>, потом высота, сторона…`}</p>`)}
   </form>`;
 }
 
@@ -141,7 +143,7 @@ function pointsByName(src) {
     const nm = names.find((n) => str.startsWith(n, i));
     if (!nm) {
       const rest = str.slice(i).match(/^\p{L}[₀-₉']*/u)?.[0] || str[i];
-      throw new Error(`Точки «${rest}» на чертеже нет — сначала постройте её (например, перпендикуляр или точку на ребре).`);
+      throw new Error(tx`Точки «${rest}» на чертеже нет — сначала постройте её (например, перпендикуляр или точку на ребре).`);
     }
     out.push(pts.find((p) => p.name === nm));
     i += nm.length;
@@ -159,32 +161,32 @@ function pickUnknown(taken) {
 async function addGiven() {
   const g = ui.given;
   if (g.busy) return;
-  const parts = g.text.split(/[;\n]|,\s*(?=[^,=]+=)|\s+и\s+/).map((x) => x.trim()).filter(Boolean);
-  if (!parts.length) { g.err = 'Введите, например, «HA = √2».'; return refresh(); }
+  const parts = g.text.split(/[;\n]|,\s*(?=[^,=]+=)|\s+(?:и|and)\s+/).map((x) => x.trim()).filter(Boolean);
+  if (!parts.length) { g.err = tx`Введите, например, «HA = √2».`; return refresh(); }
   const items = app.state.items.map((it) => ({ ...it }));
   let conds = [...app.state.conds];
   let seq = app.state.seq, color = nextColor();
   try {
     for (const part of parts) {
       const m = /^(.+?)=(.+)$/.exec(part);
-      if (!m) throw new Error(`«${part}»: нужна запись вида «HA = √2».`);
+      if (!m) throw new Error(tx`«${part}»: нужна запись вида «HA = √2».`);
       const left = m[1].trim(), text = m[2].trim();
       let target, deg, key;
-      if (/^(V|объ[её]м)$/i.test(left)) { target = { src: 'figure', key: 'volume' }; deg = 3; key = fitKey('figure', 'volume'); }
-      else if (/^(Sполн|Sпов|S_?полн)$/i.test(left)) { target = { src: 'figure', key: 'surface' }; deg = 2; key = fitKey('figure', 'surface'); }
+      if (/^(V|объ[её]м|volume)$/i.test(left)) { target = { src: 'figure', key: 'volume' }; deg = 3; key = fitKey('figure', 'volume'); }
+      else if (/^(Sполн|Sпов|S_?полн|S_?total|S_?surf(ace)?)$/i.test(left)) { target = { src: 'figure', key: 'surface' }; deg = 2; key = fitKey('figure', 'surface'); }
       else {
         const pts = pointsByName(left);
-        if (pts.length !== 2) throw new Error(`«${left}»: нужен отрезок из двух точек, например HA.`);
-        if (pts[0] === pts[1]) throw new Error(`«${left}»: концы отрезка совпадают.`);
+        if (pts.length !== 2) throw new Error(tx`«${left}»: нужен отрезок из двух точек, например HA.`);
+        if (pts[0] === pts[1]) throw new Error(tx`«${left}»: концы отрезка совпадают.`);
         const refs = pts.map((p) => p.ref);
         let it = items.find((x) => x.kind === 'dist' && ((x.refs[0] === refs[0] && x.refs[1] === refs[1]) || (x.refs[0] === refs[1] && x.refs[1] === refs[0])));
         if (!it) { it = { id: 'i' + seq++, kind: 'dist', color: color++ % COLORS.length, refs }; items.push(it); }
-        target = { src: 'item', id: it.id, idx: 0, word: 'Длина' }; deg = 1; key = fitKey(it.id, '0');
+        target = { src: 'item', id: it.id, idx: 0, word: rowWord(tx`Длина`) }; deg = 1; key = fitKey(it.id, '0');
       }
       const old = conds.find((c) => c.key === key);
       const taken = new Set(conds.filter((c) => c !== old).map((c) => c.unknown));
       const unknown = old?.unknown || pickUnknown(taken);
-      if (!unknown) throw new Error('Все размеры фигуры уже ищутся по другим условиям — новому условию нечего искать.');
+      if (!unknown) throw new Error(tx`Все размеры фигуры уже ищутся по другим условиям — новому условию нечего искать.`);
       const cond = { id: old?.id || 'c' + seq++, key, deg, text, unknown, target };
       conds = old ? conds.map((c) => (c === old ? cond : c)) : [...conds, cond];
     }
@@ -199,7 +201,7 @@ async function addGiven() {
   app.state.items = items; app.state.conds = conds; app.state.seq = seq; app.state.spec = r.spec;
   ui.given = { text: '', err: '' };
   refresh(true);
-  toast('Найдено: ' + conds.map((c) => `${unknownLabel(c.unknown)} = ${c.unknown === UNIT ? app.state.spec.unitVal : app.state.spec.p[c.unknown]}`).join(', '));
+  toast(tx`Найдено: ` + conds.map((c) => `${unknownLabel(c.unknown)} = ${c.unknown === UNIT ? app.state.spec.unitVal : app.state.spec.p[c.unknown]}`).join(', '));
 }
 
 document.addEventListener('input', (e) => { if ('given' in e.target.dataset) { ui.given.text = e.target.value; ui.given.err = ''; } });
@@ -211,12 +213,12 @@ document.addEventListener('submit', (e) => {
 
 function condsList() {
   const conds = app.state.conds || [];
-  if (!conds.length) return `<div class="conds"><h4>Условия задачи</h4><p class="fine">Дано не размер, а площадь сечения, расстояние, угол или объём? Нажмите ${icon('pencil', 'inline')} рядом с величиной или впишите её ниже — фигура подстроится, остальные размеры останутся как есть.</p></div>`;
+  if (!conds.length) return `<div class="conds"><h4>${tx`Условия задачи`}</h4><p class="fine">${tx`Дано не размер, а площадь сечения, расстояние, угол или объём? Нажмите ${icon('pencil', 'inline')} рядом с величиной или впишите её ниже — фигура подстроится, остальные размеры останутся как есть.`}</p></div>`;
   const status = condError ? condsStatus(app.state.spec, app.state.items, app.state.conds) : conds.map(() => true);
   const found = conds.map((c) => `${esc(unknownLabel(c.unknown))} = <b>${esc(c.unknown === UNIT ? app.state.spec.unitVal || '?' : app.state.spec.p[c.unknown] ?? '?')}</b>`).join(', ');
-  return `<div class="conds"><h4>Условия задачи</h4><ul>${conds.map((c, i) => `<li class="${status[i] ? 'ok' : 'bad'}"><span class="cstat" aria-hidden="true">${icon(status[i] ? 'check' : 'x')}</span><span>${esc(condLabel(c))} = <b>${esc(c.deg === 'angle' && /^\d+$/.test(c.text.trim()) ? c.text.trim() + '°' : c.text)}</b></span><button data-conddel="${esc(c.id)}" class="ib" title="Удалить условие" aria-label="Удалить условие">${icon('x')}</button></li>`).join('')}</ul>`
-    + `<p class="fine">Ищем: ${found}${conds.length > 1 ? ' — все условия решаются вместе' : ''}.</p>`
-    + (solving ? '<p class="fine">Подбираем размеры под условия…</p>' : '')
+  return `<div class="conds"><h4>${tx`Условия задачи`}</h4><ul>${conds.map((c, i) => `<li class="${status[i] ? 'ok' : 'bad'}"><span class="cstat" aria-hidden="true">${icon(status[i] ? 'check' : 'x')}</span><span>${esc(condLabel(c))} = <b>${esc(c.deg === 'angle' && /^\d+$/.test(c.text.trim()) ? c.text.trim() + '°' : c.text)}</b></span><button data-conddel="${esc(c.id)}" class="ib" title="${tx`Удалить условие`}" aria-label="${tx`Удалить условие`}">${icon('x')}</button></li>`).join('')}</ul>`
+    + `<p class="fine">${conds.length > 1 ? tx`Ищем: ${found} — все условия решаются вместе.` : tx`Ищем: ${found}.`}</p>`
+    + (solving ? `<p class="fine">${tx`Подбираем размеры под условия…`}</p>` : '')
     + (condError ? `<p class="err">${esc(condError)}</p>` : '')
     + '</div>';
 }
@@ -230,14 +232,14 @@ export function fitForm(owner) {
   const free = new Set(app.state.spec.free || []);
   if (!choices.find(([k]) => k === f.unknown)) f.unknown = (choices.find(([k]) => free.has(k)) || choices.find(([k]) => k === 'h' || k === 'l') || choices.find(([k]) => k === UNIT) || choices[0])?.[0];
   const editing = !!condOf(f.key);
-  const ph = angle ? '60 или tg = 2' : 'например, 12 или 6√3';
+  const ph = angle ? tx`60 или tg = 2` : tx`например, 12 или 6√3`;
   return `<form class="fit" data-fitform>
-    <label class="field"><span>${angle ? 'Угол по условию (в градусах или значение функции)' : 'Значение по условию задачи'}</span><input data-fitval value="${esc(f.text)}" placeholder="${esc(ph)}" spellcheck="false" autocomplete="off"></label>
-    ${choices.length ? `<label class="field"><span>Какой размер неизвестен (его и найдём)</span><select data-fitmode>${choices.map(([k, t]) => `<option value="${esc(k)}"${k === f.unknown ? ' selected' : ''}>${esc((k === UNIT ? t : rlNow(t)) + (free.has(k) ? ' (?)' : ''))}</option>`).join('')}</select></label>`
-    : '<p class="err">Все размеры уже ищутся по другим условиям — удалите одно из них или задайте размер вручную.</p>'}
-    <div class="row">${choices.length ? `<button type="submit"${f.busy ? ' disabled' : ''}>${f.busy ? 'Ищем…' : editing ? 'Сохранить' : 'Добавить условие'}</button>` : ''}${editing ? '<button type="button" data-fitdel>Удалить</button>' : ''}<button type="button" data-fitcancel>Отмена</button></div>
+    <label class="field"><span>${angle ? tx`Угол по условию (в градусах или значение функции)` : tx`Значение по условию задачи`}</span><input data-fitval value="${esc(f.text)}" placeholder="${esc(ph)}" spellcheck="false" autocomplete="off"></label>
+    ${choices.length ? `<label class="field"><span>${tx`Какой размер неизвестен (его и найдём)`}</span><select data-fitmode>${choices.map(([k, t]) => `<option value="${esc(k)}"${k === f.unknown ? ' selected' : ''}>${esc((k === UNIT ? t : rlNow(t)) + (free.has(k) ? ' (?)' : ''))}</option>`).join('')}</select></label>`
+    : `<p class="err">${tx`Все размеры уже ищутся по другим условиям — удалите одно из них или задайте размер вручную.`}</p>`}
+    <div class="row">${choices.length ? `<button type="submit"${f.busy ? ' disabled' : ''}>${f.busy ? tx`Ищем…` : editing ? tx`Сохранить` : tx`Добавить условие`}</button>` : ''}${editing ? `<button type="button" data-fitdel>${tx`Удалить`}</button>` : ''}<button type="button" data-fitcancel>${tx`Отмена`}</button></div>
     ${f.err ? `<p class="err">${esc(f.err)}</p>` : ''}
-    <p class="fine">Остальные размеры — данные: они не меняются. Можно добавить несколько условий, у каждого — своё неизвестное.</p>
+    <p class="fine">${tx`Остальные размеры — данные: они не меняются. Можно добавить несколько условий, у каждого — своё неизвестное.`}</p>
   </form>`;
 }
 

@@ -3,6 +3,7 @@
 import { compileAny, curveDots } from '../system.js';
 import { sweep } from '../sweep.js';
 import { planeDots } from '../plane.js';
+import { lang } from '../../i18n.js';
 
 function direct(msg) {
   const P = compileAny(msg.eq, msg.cons);
@@ -20,7 +21,7 @@ function lane(restart) {
   let worker = null, broken = false, seq = 0, current = null, queued = null;
 
   function start() {
-    try { worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); } catch { broken = true; return; }
+    try { worker = new Worker(new URL(lang === 'ru' ? './worker.js' : './worker.en.js', import.meta.url), { type: 'module' }); } catch { broken = true; return; }
     worker.onmessage = (e) => {
       const d = e.data;
       if (!current || d.id !== current.id) return;
