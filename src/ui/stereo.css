@@ -41,6 +41,10 @@
 .stereo-page #figure-info { margin: 0; padding: 12px 8px 8px; }
 .stereo-page .given .field span { white-space: nowrap; }
 
+/* в размерах ошибка: на листе прежняя фигура — не ответ, а напоминание */
+#view { transition: opacity 160ms var(--ease); }
+.stale #view { opacity: .3; }
+
 /* ── подсказки над чертежом ── */
 .hint, .idle { position: absolute; top: -60px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 100%; }
 .hint {

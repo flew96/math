@@ -106,6 +106,13 @@ test('испорченные поля фигуры из ссылки замен�
   assert.equal(validState({ spec: { kind: 'cube', base: 'tri', p: {} }, items: [] }).state.spec.base, null);
 });
 
+test('номер следующего построения не совпадает с занятыми, вид чертежа — только пригодный', () => {
+  const s = ex(0);
+  const { state } = validState({ ...s, seq: 1, opts: { alpha: 'x', labels: false, junk: 1 } });
+  assert.ok(state.items.every((it) => it.id !== 'i' + state.seq) && state.seq > 1);
+  assert.deepEqual(state.opts, { alpha: 0.1, hidden: true, labels: false });
+});
+
 test('история отмены: упаковка, проверка при загрузке, ограничение размера', () => {
   const snaps = TASKS.slice(0, 4).map((e) => JSON.stringify(validState(structuredClone(e.state)).state));
   const back = unpackHistory(packHistory(snaps.slice(0, 3), snaps.slice(3), 1e6));

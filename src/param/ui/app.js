@@ -7,6 +7,7 @@ import { nice, approx } from '../nice.js';
 import { Plot, countVar, countAt } from './plot.js';
 import { sweepInBackground, planeInBackground } from './bg.js';
 import { ISSUES, HOST } from '../../ui/feedback.js';
+import { morph } from '../../ui/util.js';
 import { tx, SEP, localDec } from '../../i18n.js';
 
 const $ = (s) => document.querySelector(s);
@@ -31,11 +32,28 @@ function fromHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   const s = { eq: h.get('e') || '', cons: h.get('c') || '' };
   const a = Number(h.get('a'));
-  if (h.has('a') && Number.isFinite(a)) { s.a = a; s.aText = localDec(h.get('at') || approx(a, 4)); }
+  if (h.has('a') && Number.isFinite(a)) { s.a = a; s.aText = h.get('at') || approx(a, 4); }
   if (h.get('q')) { const [op, n] = h.get('q').split(':'); s.q = { op, n: Number(n) || 0 }; }
   return s;
 }
 function load() { try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; } }
+
+/** Взять из ссылки или хранилища только пригодное: там может оказаться что угодно, а ошибка здесь — пустая страница */
+function restore(s) {
+  if (s === null || typeof s !== 'object') return;
+  const num = (v) => typeof v === 'number' && Number.isFinite(v);
+  for (const k of ['eq', 'cons']) if (typeof s[k] === 'string') st[k] = s[k];
+  if (num(s.amin) && num(s.amax) && s.amax - s.amin >= 1e-6) { st.amin = s.amin; st.amax = s.amax; }
+  if (s.mode === 'y' || s.mode === 'xa') st.mode = s.mode;
+  if (['eq', 'ge', 'le', 'none', 'inf'].includes(s.q?.op)) st.q = { op: s.q.op, n: Math.max(0, Math.floor(Number(s.q.n) || 0)) };
+  if (num(s.a)) {
+    st.a = s.a; st.aText = approx(s.a, 4);
+    // точная запись («2√2») — только если это то же самое число
+    try { if (Math.abs(evalConst(s.aText) - s.a) <= 1e-3 * (1 + Math.abs(s.a))) st.aText = localDec(s.aText); } catch { /* нечитаемая запись */ }
+  }
+  // текущее a всегда на ползунке
+  st.amin = Math.min(st.amin, Math.floor(st.a)); st.amax = Math.max(st.amax, Math.ceil(st.a));
+}
 function save() {
   try { localStorage.setItem(STORE, JSON.stringify(st)); } catch { /* хранилище недоступно */ }
 }
@@ -44,8 +62,8 @@ const link = () => {
   const local = /^https?:\/\/(localhost|127\.|\[::1\])/.test(location.origin);
   return `${local ? `${HOST}params/` : location.origin + location.pathname}#${h}`;
 };
-Object.assign(st, load() || {}, fromHash() || {});
-st.aText = localDec(st.aText);
+restore(load());
+restore(fromHash());
 if (location.hash) history.replaceState(null, '', location.pathname);
 
 // ───────────────────────────── чертёж ─────────────────────────────
@@ -79,7 +97,7 @@ function requestPlane() {
 /** a со слайдера или с чертежа — округляем до разумного шага окна */
 function roundA(a) {
   const step = 10 ** Math.floor(Math.log10((st.amax - st.amin) / 400));
-  return Math.round(a / step) * step;
+  return Number((Math.round(a / step) * step).toPrecision(12)); // 0,3, а не 0,30000000000000004
 }
 
 // ───────────────────────────── уравнение ─────────────────────────────
@@ -124,6 +142,7 @@ function compile() {
   P = showParsed();
   if (!P) {
     segments = null; now = null;
+    sweeping = false; renderProgress(1); // прежний разбор уже никому не нужен
     plot.setProblem(null); plot.draw();
     renderAll();
     return;
@@ -150,8 +169,9 @@ async function runSweep() {
   try {
     r = await sweepInBackground({ kind: 'sweep', eq: st.eq, cons: st.cons }, renderProgress);
   } catch (e) {
+    if (problem !== P) return;
     sweeping = false;
-    $('#progress').textContent = '';
+    renderProgress(1);
     $('#breakdown').innerHTML = `<li class="err">${tx`Не получилось посчитать: ${esc(e.message)}`}</li>`;
     return;
   }
@@ -255,24 +275,28 @@ function renderNow() {
 }
 const approxEnd = (v) => { const nv = nice(v, 1e-6); return nv.exact ? nv.text : approx(v, 3); };
 
+let shownRows = []; // строки разбора, что сейчас на экране: по номеру строки берём её промежуток
 function renderBreakdown() {
   const ol = $('#breakdown');
+  shownRows = [];
   if (!P) { ol.innerHTML = ''; return; }
   if (!segments) { ol.innerHTML = `<li class="wait">${tx`Перебираю значения a…`}</li>`; return; }
-  const rows = ordered(segments, period);
+  shownRows = ordered(segments, period);
   const cur = countAt(segments, st.a, period);
-  ol.innerHTML = rows.map((r, i) => {
+  // при движении a меняется только подсветка строки: кнопки остаются теми же, и фокус с них не слетает
+  morph(ol, shownRows.map((r, i) => {
     const on = inside(r, st.a) && cur === r.count;
     return `<li><button data-row="${i}" class="${on ? 'on' : ''}" style="--k: var(${countVar(r.count)})" title="${tx`Поставить a из этого промежутка`}">`
       + `<span class="range">${esc(rangeText(r)).replace(/\ba\b/g, '<i>a</i>')}</span>${chip(r.count, r.many)}</button></li>`;
-  }).join('');
-  ol.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
-    const r = rows[+b.dataset.row];
-    setA(r.pick, r.single ? r.atText : null);
-    if (plot.mode === 'xa') { const py = plot.sy(r.pick); if (py < 0 || py > plot.H) { plot.fit('xa'); plot.draw(); requestPlane(); } }
-  }));
+  }).join(''));
   renderAnswer();
 }
+$('#breakdown').addEventListener('click', (e) => {
+  const r = shownRows[e.target.closest('[data-row]')?.dataset.row];
+  if (!r) return;
+  setA(r.pick, r.single ? r.atText : null);
+  if (plot.mode === 'xa') { const py = plot.sy(r.pick); if (py < 0 || py > plot.H) { plot.fit('xa'); plot.draw(); requestPlane(); } }
+});
 const inside = (r, a0) => {
   // строка периодического разбора — один представитель; a переносим к нему на целое число периодов
   const a = period ? a0 - period.T * Math.round((a0 - r.pick) / period.T) : a0;
@@ -326,14 +350,20 @@ const PRED = {
 function renderAnswer() {
   const { op, n } = st.q;
   $('#q-op').value = op;
-  $('#q-n').value = n ?? 0;
+  if (document.activeElement !== $('#q-n')) $('#q-n').value = n ?? 0; // пока печатают, стёртое не превращаем в 0
   $('#q-n').hidden = op === 'none' || op === 'inf';
   $('#q-word').textContent = op === 'none' || op === 'inf' ? '' : countWord(Number(n) || 0, sys());
   const out = $('#q-answer');
   $('#q-partial').hidden = !(P && segments && partial);
+  $('#q-approx').hidden = true;
   if (!P) { out.textContent = ''; return; }
   if (!segments) { out.innerHTML = `<span class="wait">${tx`считаю…`}</span>`; return; }
-  out.innerHTML = `<b>${esc(answer(segments, PRED[op](Number(n) || 0), period).text)}</b>`;
+  const { text } = answer(segments, PRED[op](Number(n) || 0), period);
+  out.innerHTML = `<b>${esc(text)}</b>`;
+  // границы без точной записи: в ответ их так не пишут — скажем об этом
+  const rough = [...new Set(segments.filter((s) => 'at' in s && !s.exact && text.includes(s.text)).map((s) => s.text))];
+  $('#q-approx').hidden = !rough.length;
+  $('#q-approx').textContent = rough.length ? tx`Приближённо: ${rough.join('; ')} — точную запись программа не узнала, её нужно найти в решении.` : '';
 }
 
 function renderAll() { renderNow(); renderBreakdown(); renderStrip(); renderAnswer(); renderMode(); }
@@ -404,7 +434,8 @@ for (const [id, key] of [['#a-min', 'amin'], ['#a-max', 'amax']]) {
     const next = { ...st, [key]: v };
     if (next.amax - next.amin < 1e-6) { toast(tx`Левый конец должен быть меньше правого`); syncRange(); return; }
     st[key] = v;
-    syncRange(); setA(Math.min(st.amax, Math.max(st.amin, st.a))); save();
+    const a = Math.min(st.amax, Math.max(st.amin, st.a));
+    syncRange(); setA(a, a === st.a ? st.aText : null); // «2√2» остаётся точным, если a не сдвинулось
   });
 }
 
@@ -415,12 +446,15 @@ $('#play').addEventListener('click', () => {
   if (playing) return stopPlay();
   if (st.a >= st.amax - 1e-9) setA(st.amin);
   $('#play').classList.add('on'); $('#play').setAttribute('aria-pressed', 'true');
-  let t0 = performance.now();
+  // точное место помним отдельно: сдвиг за кадр бывает меньше шага округления, и a стояло бы на месте
+  let t0 = performance.now(), at = st.a, shown = st.a;
   const tick = (t) => {
-    const a = st.a + (st.amax - st.amin) * (t - t0) / 8000;
+    if (st.a !== shown) at = st.a; // a тем временем передвинули сами
+    at += (st.amax - st.amin) * Math.max(0, t - t0) / 8000;
     t0 = t;
-    if (a >= st.amax) { setA(st.amax, null, true); return stopPlay(); }
-    setA(roundA(a), null, true);
+    if (at >= st.amax) { setA(st.amax, null, true); return stopPlay(); }
+    shown = roundA(at);
+    if (shown !== st.a) setA(shown, null, true);
     playing = requestAnimationFrame(tick);
   };
   playing = requestAnimationFrame(tick);
@@ -435,6 +469,7 @@ $('#fit').addEventListener('click', () => { plot.fit(); plot.draw(); requestPlan
 
 $('#q-op').addEventListener('change', (e) => { st.q.op = e.target.value; renderAnswer(); save(); });
 $('#q-n').addEventListener('input', (e) => { st.q.n = Math.max(0, Math.floor(Number(e.target.value) || 0)); renderAnswer(); save(); });
+$('#q-n').addEventListener('blur', renderAnswer);
 $('#q-copy').addEventListener('click', async () => {
   const text = $('#q-answer').textContent;
   if (!text) return;
@@ -479,9 +514,8 @@ window.addEventListener('hashchange', () => {
   if (!h) return;
   history.replaceState(null, '', location.pathname);
   stopPlay();
-  Object.assign(st, h);
+  restore(h);
   $('#eq').value = st.eq; $('#cons').value = st.cons; $('#a-val').value = st.aText;
-  st.amin = Math.min(st.amin, Math.floor(st.a)); st.amax = Math.max(st.amax, Math.ceil(st.a));
   syncRange(); $('#a-range').value = st.a;
   fitEq(); compile(); save();
 });

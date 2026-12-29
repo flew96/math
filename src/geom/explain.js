@@ -11,6 +11,8 @@ let SYM = null; // буква текущей фигуры (выставляет�
 const num = (x, deg = 0) => fmtNum(x, unitStr(SYM, deg));
 const pt = (p) => `${p.name}(${p.pos.map((c) => num(c, 1)).join(SEP)})`;
 const vv = (v, deg = 1) => `(${v.map((c) => num(c, deg)).join(SEP)})`;
+/** Имя найденной точки — то же, что на чертеже и в карточке: второй перпендикуляр опускают уже в H₁ */
+const nameOf = (it, ctx, key) => ctx.points.get(`${it.id}:${key}`)?.name ?? 'H';
 /** √x, где x — величина степени 2·deg */
 const root = (x, deg = 1) => fmtVal(rootOf(x), unitStr(SYM, deg));
 const absStr = (x, deg) => num(x.sign() < 0 ? x.neg() : x, deg);
@@ -37,7 +39,7 @@ const EXPLAIN = {
     const pl = planeLines(a, b, c), ap = sub(p.pos, a.pos), k = dot(pl.n, ap), nn = len2(pl.n);
     const out = [coords(p, a, b, c), pl.line, tx`Вектор ${a.name}${p.name} = ${vv(ap)}; скалярное произведение n · ${a.name}${p.name} = ${num(k, 3)}; |n| = ${root(nn, 2)}.`,
       tx`Расстояние от точки до плоскости: ρ = |n · ${a.name}${p.name}| / |n| = ${absStr(k, 3)} / ${root(nn, 2)} = ${root(k.sq().div(nn))}.`];
-    if (!k.isZero()) out.push(tx`Основание перпендикуляра: H = ${p.name} − (n · ${a.name}${p.name} / |n|²) · n = ${vv(sub(p.pos, scale(pl.n, k.div(nn))))}.`);
+    if (!k.isZero()) out.push(tx`Основание перпендикуляра: ${nameOf(it, ctx, 'H')} = ${p.name} − (n · ${a.name}${p.name} / |n|²) · n = ${vv(sub(p.pos, scale(pl.n, k.div(nn))))}.`);
     return out;
   },
 
@@ -51,10 +53,10 @@ const EXPLAIN = {
   perpLine(it, ctx) {
     const [p, a, b] = it.refs.map((r) => ctx.get(r));
     const u = sub(b.pos, a.pos), ap = sub(p.pos, a.pos), t = dot(ap, u).div(len2(u));
-    const h = add(a.pos, scale(u, t));
+    const h = add(a.pos, scale(u, t)), H = nameOf(it, ctx, 'H');
     return [coords(p, a, b), tx`Направляющий вектор прямой: u = ${a.name}${b.name} = ${vv(u)}; вектор ${a.name}${p.name} = ${vv(ap)}.`,
-      tx`Основание H перпендикуляра — проекция точки на прямую: H = ${a.name} + t·u, где t = (${a.name}${p.name} · u) / (u · u) = ${num(dot(ap, u), 2)} / ${num(len2(u), 2)} = ${num(t)}.`,
-      tx`H = ${vv(h)}; вектор ${p.name}H = ${vv(sub(h, p.pos))}.`, tx`Расстояние: |${p.name}H| = ${root(len2(sub(h, p.pos)))}.`];
+      tx`Основание перпендикуляра — проекция точки на прямую: ${H} = ${a.name} + t·u, где t = (${a.name}${p.name} · u) / (u · u) = ${num(dot(ap, u), 2)} / ${num(len2(u), 2)} = ${num(t)}.`,
+      tx`${H} = ${vv(h)}; вектор ${p.name}${H} = ${vv(sub(h, p.pos))}.`, tx`Расстояние: |${p.name}${H}| = ${root(len2(sub(h, p.pos)))}.`];
   },
 
   commonPerp(it, ctx) {
@@ -68,7 +70,8 @@ const EXPLAIN = {
     if (k.isZero()) out.push(tx`Расстояние равно нулю — прямые лежат в одной плоскости и пересекаются.`);
     else {
       const s = det(ac, v, w).div(ww), t = det(ac, u, w).div(ww);
-      out.push(tx`Основания перпендикуляра: H₁ = ${a.name} + s·u, H₂ = ${c.name} + t·v, где s = ${num(s)}, t = ${num(t)} (из условия H₁H₂ ⟂ u и H₁H₂ ⟂ v). H₁ = ${vv(add(a.pos, scale(u, s)))}, H₂ = ${vv(add(c.pos, scale(v, t)))}.`);
+      const [P, Q] = ['H1', 'H2'].map((k) => nameOf(it, ctx, k));
+      out.push(tx`Основания перпендикуляра: ${P} = ${a.name} + s·u, ${Q} = ${c.name} + t·v, где s = ${num(s)}, t = ${num(t)} (из условия ${P}${Q} ⟂ u и ${P}${Q} ⟂ v). ${P} = ${vv(add(a.pos, scale(u, s)))}, ${Q} = ${vv(add(c.pos, scale(v, t)))}.`);
     }
     return out;
   },

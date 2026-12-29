@@ -534,13 +534,13 @@ export const EVAL = {
 
   pyrVol(it, ctx) {
     const P = ctx.get(it.refs[0]), base = it.refs.slice(1).map((r) => ctx.get(r));
-    // основание — готовое сечение или грань, если плоскость выбрана кликом по ним, иначе треугольник из трёх точек
-    const owner = ownerOf(it.refs[1]);
+    // основание — готовое сечение или грань, если плоскость выбрана кликом по ним; три точки по очереди (tri) — треугольник
+    const owner = it.tri ? null : ownerOf(it.refs[1]);
     const sec = owner ? ctx.results.get(owner)?.section : null;
     const S = ctx.solid;
     let pts = base.map((p) => p.pos), names = base.map((p) => p.name);
     if (sec && it.refs.slice(1).every((r) => ownerOf(r) === owner)) { pts = sec.pts; names = sec.names; }
-    else {
+    else if (!it.tri) {
       const fi = S.faces.findIndex((f) => it.refs.slice(1).every((r) => r[0] === 'v' && f.includes(+r.slice(1))));
       if (fi >= 0) { pts = S.faces[fi].map((i) => S.verts[i]); names = S.faces[fi].map((i) => S.names[i]); }
     }

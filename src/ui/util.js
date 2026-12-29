@@ -17,6 +17,50 @@ export function helpHtml(key, summary, body, open) {
   return `<details class="help" data-help="${key}"${open ? ' open' : ''}><summary>${icon('right')}${summary}</summary>${body}</details>`;
 }
 
+// Чем узнать «тот же» элемент после перерисовки: карточка построения, подсказка, поле с размером, кнопка
+const KEYS = ['id', 'help', 'spec', 'param', 'slide', 'fitopen', 'act', 'conddel'];
+function keyOf(el) {
+  if (el.nodeType !== 1) return '';
+  const d = (el.nodeName === 'LABEL' ? el.querySelector('[data-spec],[data-param]') ?? el : el).dataset ?? {};
+  const k = KEYS.find((x) => x in d);
+  return k ? `${k}:${d[k]}` : '';
+}
+const isField = (el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el.nodeName);
+
+/**
+ * Обновить содержимое el до html, меняя только отличия: фокус, недописанный текст и нажатая в этот момент кнопка
+ * остаются на месте. Поле, в котором сейчас печатают, трогаем, только если его значение изменила сама программа.
+ */
+export function morph(el, html) {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  patchChildren(el, t.content);
+}
+function patchChildren(a, b) {
+  let cur = a.firstChild;
+  const drop = () => { const x = cur; cur = cur.nextSibling; x.remove(); };
+  for (const n of [...b.childNodes]) {
+    const key = keyOf(n), same = (o) => o.nodeName === n.nodeName && keyOf(o) === key;
+    let o = cur;
+    if (key) while (o && !same(o)) o = o.nextSibling; // пропущенное между ними удалено
+    if (!o || !same(o)) { a.insertBefore(n, cur); continue; }
+    while (cur !== o) drop();
+    cur = o.nextSibling;
+    if (o.nodeType === 1) patchElement(o, n);
+    else if (o.data !== n.data) o.data = n.data;
+  }
+  while (cur) drop();
+}
+function patchElement(o, n) {
+  const typing = o === document.activeElement && isField(o) && o.type !== 'range';
+  const text = (el) => (el.nodeName === 'TEXTAREA' ? el.textContent : el.getAttribute('value'));
+  const before = text(o), after = text(n), want = n.value; // до patchChildren: он переносит узлы из n
+  for (const { name } of [...o.attributes]) if (!n.hasAttribute(name)) o.removeAttribute(name);
+  for (const { name, value } of n.attributes) if (o.getAttribute(name) !== value) o.setAttribute(name, value);
+  patchChildren(o, n);
+  if (isField(o) && o.value !== want && (!typing || o.nodeName === 'SELECT' || before !== after)) o.value = want;
+}
+
 /** Плоскости граней в числах с плавающей точкой: единичная нормаль n и d = n·(вершина грани) в координатах verts */
 export function floatPlanes(solid, verts) {
   return solid.planes.map((pl, i) => {

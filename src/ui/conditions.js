@@ -118,6 +118,7 @@ function freeNote() {
 
 export function condsHtml() {
   if (app.solid.round) return '';
+  if (app.specError) return app.state.conds.length ? condsList() : '';
   return condsList() + givenForm() + freeNote();
 }
 
@@ -136,8 +137,9 @@ function givenForm() {
 /** «HA» → [точка H, точка A] по именам точек на чертеже (самые длинные имена — первыми) */
 function pointsByName(src) {
   const pts = [...new Set(app.ctx.points.values())];
-  const names = [...new Set(pts.map((p) => p.name))].sort((a, b) => b.length - a.length);
-  const str = src.replace(/\s+/g, '').replace(/(\p{L})(\d+)/gu, (_, l, d) => l + subscript(d));
+  const plain = (s) => s.replace(/\s+/g, '').replace(/(\p{L})(\d+)/gu, (_, l, d) => l + subscript(d)); // A1 и A₁ — одно имя
+  const names = [...new Set(pts.map((p) => plain(p.name)))].sort((a, b) => b.length - a.length);
+  const str = plain(src);
   const out = [];
   for (let i = 0; i < str.length;) {
     const nm = names.find((n) => str.startsWith(n, i));
@@ -145,7 +147,7 @@ function pointsByName(src) {
       const rest = str.slice(i).match(/^\p{L}[₀-₉']*/u)?.[0] || str[i];
       throw new Error(tx`Точки «${rest}» на чертеже нет — сначала постройте её (например, перпендикуляр или точку на ребре).`);
     }
-    out.push(pts.find((p) => p.name === nm));
+    out.push(pts.find((p) => plain(p.name) === nm));
     i += nm.length;
   }
   return out;
@@ -214,12 +216,12 @@ document.addEventListener('submit', (e) => {
 function condsList() {
   const conds = app.state.conds || [];
   if (!conds.length) return `<div class="conds"><h4>${tx`Условия задачи`}</h4><p class="fine">${tx`Дано не размер, а площадь сечения, расстояние, угол или объём? Нажмите ${icon('pencil', 'inline')} рядом с величиной или впишите её ниже — фигура подстроится, остальные размеры останутся как есть.`}</p></div>`;
-  const status = condError ? condsStatus(app.state.spec, app.state.items, app.state.conds) : conds.map(() => true);
+  const status = condError || app.specError ? condsStatus(app.state.spec, app.state.items, app.state.conds) : conds.map(() => true);
   const found = conds.map((c) => `${esc(unknownLabel(c.unknown))} = <b>${esc(c.unknown === UNIT ? app.state.spec.unitVal || '?' : app.state.spec.p[c.unknown] ?? '?')}</b>`).join(', ');
   return `<div class="conds"><h4>${tx`Условия задачи`}</h4><ul>${conds.map((c, i) => `<li class="${status[i] ? 'ok' : 'bad'}"><span class="cstat" aria-hidden="true">${icon(status[i] ? 'check' : 'x')}</span><span>${esc(condLabel(c))} = <b>${esc(c.deg === 'angle' && /^\d+$/.test(c.text.trim()) ? c.text.trim() + '°' : c.text)}</b></span><button data-conddel="${esc(c.id)}" class="ib" title="${tx`Удалить условие`}" aria-label="${tx`Удалить условие`}">${icon('x')}</button></li>`).join('')}</ul>`
     + `<p class="fine">${conds.length > 1 ? tx`Ищем: ${found} — все условия решаются вместе.` : tx`Ищем: ${found}.`}</p>`
     + (solving ? `<p class="fine">${tx`Подбираем размеры под условия…`}</p>` : '')
-    + (condError ? `<p class="err">${esc(condError)}</p>` : '')
+    + (condError && condError !== app.specError ? `<p class="err">${esc(condError)}</p>` : '')
     + '</div>';
 }
 

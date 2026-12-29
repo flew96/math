@@ -7,7 +7,7 @@
 //    программа обещает точные ответы.
 import { tx } from '../i18n.js';
 import { Num, N, ONE, approxMode, parseNum, parseDim, parseQty, sqrtNum, valToNumber, fmtNum, fmtVal, fmtApprox, unitStr } from '../math/num.js';
-import { KINDS, SCALARS, DEFAULT_PARAMS, buildSolid, specUnit } from './solids.js';
+import { KINDS, SCALARS, DEFAULT_PARAMS, buildSolid, specUnit, dimsOf, withLetter } from './solids.js';
 import { evaluate, refsOf, ownersOf } from './construct.js';
 
 /** Неизвестное «значение буквы-масштаба» (для фигур, заданных буквой) */
@@ -128,7 +128,35 @@ export function scaleSpec(spec, k) {
 
 /** Спецификация для построения: в буквенной фигуре, где буква найдена из условия, — уже числа */
 export function buildSpec(spec, conds) {
-  return conds?.some((c) => c.unknown === UNIT) && spec.unitVal ? scaleSpec(spec, parseNum(spec.unitVal)) : spec;
+  return conds?.some((c) => c.unknown === UNIT) && spec.unitVal && specUnit(spec) ? scaleSpec(spec, parseNum(spec.unitVal)) : spec;
+}
+
+/**
+ * Искомые (из условий) и незаданные («?») размеры пользователь сам не вводит, поэтому буква у них та же, что у данных:
+ * сторону сменили с «2a» на «24» — и найденная раньше высота «4a√30» становится «4√30». Иначе ошибка «число нельзя
+ * смешивать с буквой» указывала бы на поле, которое нельзя исправить. Если менять нечего, возвращает тот же spec.
+ */
+export function alignSought(spec, conds) {
+  const sought = new Set([...(conds ?? []).map((c) => c.unknown), ...(spec.free ?? [])]);
+  const known = dimsOf(spec, (k) => !sought.has(k)).filter((d) => !d.v.isZero());
+  if (!sought.size || !known.length) return spec;
+  const next = withLetter(spec, known.find((d) => d.sym)?.sym ?? null, (k) => sought.has(k));
+  return Object.keys(next.p).every((k) => next.p[k] === (spec.p[k] ?? DEFAULT_PARAMS[k])) ? spec : next;
+}
+
+/**
+ * Смена «высотой ↔ боковым ребром»: искомая высота становится искомым ребром и наоборот. Условие на вторую из этих
+ * величин (она стоит строкой под фигурой) либо выполнено самим новым полем, либо переходит на прежнее: was — его значение.
+ */
+export function swapHeight(spec, conds, hmode, was) {
+  const [from, to] = hmode === 'edge' ? ['h', 'l'] : ['l', 'h'];
+  const swap = (k) => (k === from ? to : k);
+  const onInfo = (c) => c.target.src === 'figure' && c.target.key.startsWith('info:');
+  return {
+    spec: { ...spec, hmode, free: spec.free?.map(swap) },
+    conds: conds.filter((c) => !onInfo(c) || (c.unknown !== from && was))
+      .map((c) => ({ ...c, unknown: swap(c.unknown), ...(onInfo(c) ? { text: was } : {}) })),
+  };
 }
 
 function icbrt(n) {
@@ -223,6 +251,7 @@ function solve(spec, items, conds) {
   const unknowns = conds.map((c) => c.unknown);
   const choices = new Map(unknownChoices(spec));
   conds.forEach((c) => {
+    if (c.unknown === UNIT && !letter) throw new Error(tx`Условие подбирало букву-масштаб, а все размеры теперь заданы числами — удалите это условие или верните букву.`);
     if (!choices.has(c.unknown)) throw new Error(tx`Искомый размер «${c.unknown}» у этой фигуры больше не задаётся — удалите это условие.`);
   });
   if (new Set(unknowns).size !== unknowns.length) throw new Error(tx`Два условия ищут один и тот же размер — у каждого условия должно быть своё неизвестное.`);

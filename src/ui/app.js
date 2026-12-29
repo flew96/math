@@ -2,8 +2,8 @@
 // Панели живут в своих модулях: figure.js, tools.js, results.js, conditions.js; выпадающие списки — menus.js;
 // общее состояние — в store.js.
 import { tx } from '../i18n.js';
-import { buildSolid, defaultSpec, KINDS, BASES } from '../geom/solids.js';
-import { buildSpec } from '../geom/fit.js';
+import { buildSolid, defaultSpec, standIn, KINDS, BASES } from '../geom/solids.js';
+import { buildSpec, alignSought } from '../geom/fit.js';
 import { HOME } from './view.js';
 import { netSvg } from './net.js';
 import { floatPlanes } from './util.js';
@@ -59,10 +59,12 @@ function save() {
     try { localStorage.setItem(HISTORY, packHistory(hist.past, hist.future, limit)); return; } catch { /* не влезло — попробуем короче */ }
   }
 }
+/** Снимок из истории; вид чертежа (подписи, невидимые линии) — не часть задачи, отмена его не трогает */
+const snapshot = (json) => ({ ...JSON.parse(json), opts: app.state.opts });
 function undo() {
   if (!hist.past.length) return;
   hist.future.push(JSON.stringify(app.state));
-  app.state = JSON.parse(hist.past.pop());
+  app.state = snapshot(hist.past.pop());
   hist.version++;
   resetUi(); shownIds = null;
   refresh(true);
@@ -71,7 +73,7 @@ function undo() {
 function redo() {
   if (!hist.future.length) return;
   hist.past.push(JSON.stringify(app.state));
-  app.state = JSON.parse(hist.future.pop());
+  app.state = snapshot(hist.future.pop());
   hist.version++;
   resetUi(); shownIds = null;
   refresh(true);
@@ -82,20 +84,37 @@ function replaceState(next) { commit(); app.state = next; resetUi(); shownIds = 
 // Ссылка на задачу: всё состояние упаковано в адрес после #
 const encodeState = () => encodeTask(app.state);
 function fromHash() {
-  const m = /^#s=([\w-]+)$/.exec(location.hash);
+  const m = /^#s=(.*)$/.exec(location.hash);
   if (!m) return null;
+  window.history.replaceState(null, '', location.pathname); // и у испорченной: иначе ошибка всплывала бы при каждом обновлении
   const r = decodeState(m[1]);
-  if (!r) return null;
-  window.history.replaceState(null, '', location.pathname);
+  if (!r) { setTimeout(() => toast(tx`Не удалось открыть задачу по ссылке: она обрезана или испорчена`)); return null; }
   if (r.dropped) setTimeout(() => toast(tx`Ссылка на задачу: пропущено испорченных построений и условий — ${r.dropped}`));
   return r.state;
 }
 
 // ───────────────────────────── пересчёт и сцена ─────────────────────────────
 
+/** Вершины у фигур те же — построения одной подойдут к другой */
+const shape = (s) => JSON.stringify([s.kind, s.base, s.names ?? null]);
+
+/** Фигура по размерам; если в них ошибка — прежняя или, если прежняя была другой, её замена с обычными размерами */
+function rebuild() {
+  const { spec, conds } = app.state;
+  try {
+    app.solid = buildSolid(buildSpec(spec, conds));
+    app.specError = null;
+  } catch (e) {
+    app.specError = e.message;
+    if (!app.solid || shape(app.solid.spec) !== shape(spec)) app.solid = standIn(spec);
+  }
+}
+
 function refresh(figureChanged = false) {
+  const aligned = alignSought(app.state.spec, app.state.conds);
+  if (aligned !== app.state.spec) { app.state.spec = aligned; figureChanged = true; }
   solveIfNeeded(); // ответ придёт позже и перерисует ещё раз
-  try { app.solid = buildSolid(buildSpec(app.state.spec, app.state.conds)); app.solid.from = app.state.spec; app.specError = null; } catch (e) { app.specError = e.message; if (!app.solid) app.solid = buildSolid(defaultSpec('cube')); }
+  rebuild();
   app.ctx = evalNow();
   updateDeps();
   traces.clear();
@@ -107,6 +126,7 @@ function refresh(figureChanged = false) {
   renderTools();
   renderHint();
   renderResults();
+  $('.sheet').classList.toggle('stale', !!app.specError);
   announceNew();
   $('#undo').disabled = !hist.past.length;
   $('#redo').disabled = !hist.future.length;
@@ -132,6 +152,7 @@ function announceNew() {
 // ──────────────────────────── развёртка и файлы ────────────────────────────
 
 function showNet() {
+  if (app.specError) return toast(tx`Сначала исправьте размеры фигуры`);
   if (app.solid.round) return toast(tx`Развёртка пока строится только для многогранников`);
   const whole = { verts: app.solid.verts.map(toFloat), faces: app.solid.faces, names: app.solid.names };
   whole.planes = floatPlanes(app.solid, whole.verts);
@@ -210,6 +231,12 @@ document.addEventListener('keydown', (e) => {
     ui.steps.k = Math.max(0, Math.min(n - 1, ui.steps.k + (e.key === 'ArrowRight' ? 1 : -1)));
     refresh();
   }
+});
+
+// Ссылку на задачу вставили в уже открытую вкладку: страница при этом не перезагружается
+window.addEventListener('hashchange', () => {
+  const next = fromHash();
+  if (next) replaceState({ ...next, opts: app.state.opts });
 });
 
 // Панели лежат поверх листа, а фигура должна стоять в свободном месте: его размечает #safe (stereo.css)

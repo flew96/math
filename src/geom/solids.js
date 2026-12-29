@@ -1,6 +1,6 @@
 // Фигуры: точные координаты вершин, грани (с внешней ориентацией), рёбра.
 import { tx, SEP } from '../i18n.js';
-import { N, ZERO, TWO, parseNum, parseDim, rootOf, sqrtNum, sumVals, fmtNum, fmtVal } from '../math/num.js';
+import { Num, N, ZERO, TWO, parseNum, parseDim, rootOf, sqrtNum, sumVals, valToNumber, fmtNum, fmtVal } from '../math/num.js';
 import { add, sub, scale, dot, cross, det, len2 } from '../math/vec.js';
 import { buildRound } from './round.js';
 
@@ -22,15 +22,37 @@ const REGULAR = ['tri', 'sq', 'hex'];
 // Безразмерные параметры: буква в них недопустима
 export const SCALARS = ['k'];
 
-/** Буква-масштаб, если размеры фигуры заданы буквой, иначе null (ошибки разбора здесь не важны) */
-export function specUnit(spec) {
+/** Разобранные длины фигуры (стороны, высота, координаты); нечитаемые пропускаем. only(key) — какие размеры брать */
+export function dimsOf(spec, only = () => true) {
+  const out = [];
   for (const [key, , mode] of KINDS[spec.kind].params(spec)) {
+    if (SCALARS.includes(key) || !only(key)) continue;
     const raw = String(spec.p[key] ?? DEFAULT_PARAMS[key]);
     for (const part of mode === 'pts' ? raw.split(/[;\s]+/).filter(Boolean) : [raw]) {
-      try { const d = parseDim(part); if (d.sym) return d.sym; } catch { /* нечитаемое значение */ }
+      try { out.push(parseDim(part)); } catch { /* нечитаемое значение */ }
     }
   }
-  return null;
+  return out;
+}
+
+/** Буква-масштаб, если размеры фигуры заданы буквой, иначе null (ошибки разбора здесь не важны) */
+export const specUnit = (spec) => dimsOf(spec).find((d) => d.sym)?.sym ?? null;
+
+/**
+ * Те же размеры, записанные через букву u (3 → 3a, 2b → 2a) или, если u = null, числами (3a → 3).
+ * Меняем только то, что записано иначе; only(key) — какие размеры трогать.
+ */
+export function withLetter(spec, u, only = () => true) {
+  const p = { ...spec.p };
+  const one = (raw) => {
+    try { const d = parseDim(raw); return d.v.isZero() || d.sym === u ? raw : fmtNum(d.v, u || '').replace(/\s+/g, ''); } catch { return raw; }
+  };
+  for (const [key, , mode] of KINDS[spec.kind].params(spec)) {
+    if (SCALARS.includes(key) || !only(key)) continue;
+    const raw = String(p[key] ?? DEFAULT_PARAMS[key]);
+    p[key] = mode === 'pts' ? raw.split(/[;\n]+/).map((t) => t.trim()).filter(Boolean).map((t) => t.split(/\s+/).map(one).join(' ')).join('; ') : one(raw);
+  }
+  return { ...spec, p };
 }
 const LETTERS = 'ABCDEFGH';
 
@@ -330,15 +352,44 @@ export function buildSolid(spec) {
 
 /**
  * После смены фигуры или основания появляются поля со значениями по умолчанию — числами.
- * Если остальные размеры буквенные, записываем их через ту же букву: 3 → 3a.
+ * Если остальные размеры буквенные, записываем их через ту же букву: 3 → 3a. У тел вращения
+ * размеры бывают только числами — там, наоборот, букву убираем.
  */
 export function harmonize(spec) {
   const u = specUnit(spec);
-  if (!u) return spec;
-  const p = { ...spec.p };
-  for (const [key, , mode] of KINDS[spec.kind].params(spec)) {
-    if (mode === 'pts' || SCALARS.includes(key)) continue;
-    try { const d = parseDim(p[key] ?? DEFAULT_PARAMS[key]); if (!d.sym && !d.v.isZero()) p[key] = fmtNum(d.v, u); } catch { /* оставляем как есть */ }
-  }
-  return { ...spec, p };
+  return u ? withLetter(spec, KINDS[spec.kind].round ? null : u) : spec;
+}
+
+const builds = (spec) => { try { buildSolid(spec); return true; } catch { return false; } };
+
+/**
+ * Фигура, которую выбрали из списка, должна строиться сразу. Если прежние размеры к ней не подходят
+ * (боковое ребро короче нужного, треугольника с такими сторонами нет), меняем только мешающие.
+ */
+export function settle(spec) {
+  const s = harmonize(spec), u = specUnit(s);
+  if (builds(s)) return s;
+  const reset = (x, keys) => harmonize({ ...x, p: { ...x.p, ...Object.fromEntries(keys.map((k) => [k, DEFAULT_PARAMS[k]])) } });
+  /** Боковое ребро подбираем под высоту по умолчанию: точно, а если корень вложенный — с запасом */
+  const edges = (x) => {
+    if (x.kind !== 'pyramid' || x.hmode !== 'edge') return [];
+    try {
+      const l = buildSolid(reset({ ...x, hmode: 'h' }, ['h'])).info[0][1];
+      return [l instanceof Num ? fmtNum(l, u || '') : `${Math.ceil(valToNumber(l))}${u || ''}`].map((v) => ({ ...x, p: { ...x.p, l: v } }));
+    } catch { return []; }
+  };
+  const base = reset(s, KINDS[s.kind].params(s).map(([k]) => k).filter((k) => k !== 'h' && k !== 'l'));
+  const all = reset(s, Object.keys(DEFAULT_PARAMS));
+  return [...edges(s), base, ...edges(base), all, ...edges(all)].find(builds) ?? s;
+}
+
+/**
+ * Фигура-замена, пока в размерах ошибка, а прежней фигуры нет (такой задачу открыли): тот же вид, основание
+ * и обозначения вершин, но размеры по умолчанию — чтобы построения остались на своих вершинах.
+ */
+export function standIn(spec) {
+  const p = { ...DEFAULT_PARAMS, l: '12' }; // такого ребра хватает любому основанию по умолчанию
+  const tries = [{ p: { ...p, pts: spec.p.pts ?? p.pts } }, { p: { ...p, pts: spec.p.pts ?? p.pts }, hmode: 'h' }, { p }];
+  const s = tries.map((x) => harmonize({ ...spec, ...x })).find(builds) ?? defaultSpec(spec.kind);
+  return { ...buildSolid(s), standIn: true };
 }

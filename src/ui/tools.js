@@ -63,7 +63,12 @@ view.onPick = (x, y) => {
     if (ui.picked.length === tool.slots.length) {
       if (!created) commit();
       if (ui.tool === 'ratio') addPoint({ t: 'ratio', a: ui.picked[0], b: ui.picked[1], m: '1', n: '1' });
-      else app.state.items.push({ id: newId(), kind: ui.tool, color: nextColor(), refs: ui.picked });
+      else {
+        const it = { id: newId(), kind: ui.tool, color: nextColor(), refs: ui.picked };
+        // S, A, B, C по одной точке — пирамида SABC, даже если ABC — часть грани ABCD; клик по грани — вся грань
+        if (ui.tool === 'pyrVol' && refs.length === 1) it.tri = true;
+        app.state.items.push(it);
+      }
       ui.tool = null; ui.picked = [];
     }
   }
@@ -106,8 +111,8 @@ export function renderHint() {
   const tool = ui.tool && toolsNow()[ui.tool];
   // без инструмента на том же месте — с чего начать или как вращать чертёж
   $('#idle').hidden = !!tool;
-  $('#start').hidden = app.state.items.length > 0;
-  $('#start').textContent = tx`Выберите построение под чертежом и кликайте по ${app.solid.round ? tx`окружностям и образующим` : tx`вершинам, рёбрам и граням`}`;
+  $('#start').hidden = app.state.items.length > 0 && !app.specError;
+  $('#start').textContent = app.specError ? tx`Исправьте размеры фигуры — чертёж и ответы обновятся` : tx`Выберите построение под чертежом и кликайте по ${app.solid.round ? tx`окружностям и образующим` : tx`вершинам, рёбрам и граням`}`;
   if (!tool) { ui.tool = null; el.hidden = true; hintSaid = ''; return; }
   const chips = ui.picked.map((r) => `<span class="chip">${esc(app.ctx.points.get(r)?.name ?? '?')}</span>`).join('');
   let what = esc(tool.hint || ''), said = `${tool.title}. ${tool.hint || ''}`;
