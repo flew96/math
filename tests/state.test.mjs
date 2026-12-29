@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validState, encodeState, decodeState, packState, packHistory, unpackHistory, VERSION } from '../src/ui/state.js';
+import { pack, unpack } from '../src/ui/pack.js';
 import { issueUrl, publicLink, SITE } from '../src/ui/feedback.js';
 import { cutSolid } from '../src/ui/cut.js';
 import { TASKS } from './fixtures/tasks.js';
@@ -19,12 +20,39 @@ test('ссылка на задачу: кодирование и раскодир
   assert.deepEqual(decodeState(encodeState(s)).state.spec.names, ['А', 'Б₁']);
 });
 
+// Разосланные ссылки обязаны открываться всегда: эти строки не обновлять, даже если тест упал
+const OLD_LINK = 's=eyJ2ZXJzaW9uIjoxLCJzcGVjIjp7ImtpbmQiOiJweXJhbWlkIiwiYmFzZSI6InRyaSIsImFwZXgiOiJjZW50ZXIiLCJ0aWx0IjoicmlnaHQiLCJobW9kZSI6ImgiLCJwIjp7ImEiOiIxNiIsImIiOiIzIiwiYyI6IjQiLCJoIjoiOSIsImQxIjoiOCIsImQyIjoiNiIsInQiOiIxIiwibSI6IjIiLCJrIjoiMS8yIiwic3giOiIxIiwic3kiOiIxIiwibCI6IjQiLCJyIjoiMyIsInIyIjoiMSIsImR4IjoiMSIsImR5IjoiMSIsInB0cyI6IjAgMDsgNCAwOyA1IDM7IDEgNCJ9fSwiaXRlbXMiOlt7ImlkIjoiaTEwMDEiLCJraW5kIjoicG9pbnQiLCJuYW1lIjoiSyIsImNvbG9yIjowLCJkZWYiOnsidCI6InJhdGlvIiwiYSI6InYwIiwiYiI6InYzIiwibSI6IjEiLCJuIjoiMSJ9fSx7ImlkIjoiaTEwMDIiLCJraW5kIjoicG9pbnQiLCJuYW1lIjoiTiIsImNvbG9yIjowLCJkZWYiOnsidCI6InJhdGlvIiwiYSI6InYxIiwiYiI6InYyIiwibSI6IjEiLCJuIjoiMSJ9fSx7ImlkIjoiaTEwMDMiLCJraW5kIjoic2VjUGFyIiwiY29sb3IiOjAsInJlZnMiOlsiaTEwMDEiLCJ2MCIsInYxIiwidjIiXX0seyJpZCI6ImkxMDA0Iiwia2luZCI6ImRpc3QiLCJjb2xvciI6MSwicmVmcyI6WyJpMTAwMiIsInYzIl19LHsiaWQiOiJpMTAwNSIsImtpbmQiOiJhbmdsZVBQIiwiY29sb3IiOjIsInJlZnMiOlsidjAiLCJ2MSIsInYyIiwidjAiLCJpMTAwMzprMSIsImkxMDAzOmsyIl19XSwic2VxIjoxMDA2LCJjb25kcyI6W119';
+const NEW_LINK = 'z=AFwQWIOtW8GyDxiNoWQgOYCbQgMYEchAZw8QgMoYJ5J0EhPIxnJ5GUPE8jOPZ2iy2I9PGGydxpGtPQwT3KrHHFaDWEXDYfL2lCNj1fLWHGUaW8Nost4';
+
+test('ссылки прежнего и нынешнего формата открывают одну и ту же задачу', () => {
+  const old = decodeState(OLD_LINK), now = decodeState(NEW_LINK);
+  assert.equal(old.dropped, 0);
+  assert.equal(old.state.spec.base, 'tri');
+  assert.equal(old.state.items.length, 5);
+  assert.deepEqual(now, old);
+});
+
+test('ссылка на задачу короткая', () => {
+  assert.ok(encodeState(decodeState(OLD_LINK).state).length < 150);
+  for (const e of TASKS) assert.ok(encodeState(validState(structuredClone(e.state)).state).length < 220, e.title);
+});
+
+test('сжатие: любой текст без потерь, испорченная строка — исключение', () => {
+  for (const s of ['', 'a', 'aaaaaaaaaaaaaaaa', 'Б₁ ∥ 𝛼', '{"version":1,"spec":{"kind":"cube"', JSON.stringify(TASKS)]) {
+    assert.equal(unpack(pack(s)), s);
+    assert.match(pack(s), /^[\w-]+$/);
+  }
+  const code = pack(JSON.stringify(TASKS[0].state));
+  for (let i = 0; i < code.length - 1; i++) assert.throws(() => unpack(code.slice(0, i)));
+  assert.throws(() => unpack('A'.repeat(50)));
+  assert.throws(() => unpack(`AAAA${'_'.repeat(50)}`)); // заявлена огромная длина
+});
+
 test('не задача — null', () => {
   for (const bad of [null, 1, 'x', [], {}, { spec: { kind: 'nope', p: {} }, items: [] }, { spec: { kind: 'cube' }, items: [] }, { spec: { kind: 'cube', p: {} }, items: {} }]) {
     assert.equal(validState(bad), null);
   }
-  assert.equal(decodeState('###'), null);
-  assert.equal(decodeState('bm90IGpzb24'), null); // «not json»
+  for (const bad of ['', '###', 's=###', 's=bm90IGpzb24', 'bm90IGpzb24', `z=${pack('not json')}`, 'z=A', 'x=AAAA']) assert.equal(decodeState(bad), null, bad);
 });
 
 test('дополняются значения по умолчанию и версия', () => {
@@ -63,8 +91,8 @@ test('сообщение об ошибке в GitHub', () => {
   assert.equal(long.searchParams.get('labels'), 'enhancement');
   assert.match(long.searchParams.get('body'), /слишком длинная/);
   assert.doesNotMatch(new URL(issueUrl({ bug: true, summary: 's', figure: 'f', items: 0, conds: 0 })).searchParams.get('body'), /задачу/);
-  assert.equal(publicLink('http://localhost:5173', '/', 'q'), `${SITE}#s=q`);
-  assert.equal(publicLink('https://a.github.io', '/facets/', 'q'), 'https://a.github.io/facets/#s=q');
+  assert.equal(publicLink('http://localhost:5173', '/', 'z=q'), `${SITE}#z=q`);
+  assert.equal(publicLink('https://a.github.io', '/facets/', 'z=q'), 'https://a.github.io/facets/#z=q');
 });
 
 test('отсечь часть фигуры: половина единичного куба', () => {

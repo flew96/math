@@ -8,9 +8,9 @@ export const ISSUES = 'https://github.com/flew96/math/issues/new';
 const MAX_LINK = 6000; // адрес страницы GitHub не может быть бесконечным
 
 /** Ссылка на задачу для сообщения: с локального сервера она бесполезна, поэтому ведёт на сайт */
-export function publicLink(origin, pathname, code) {
+export function publicLink(origin, pathname, hash) {
   const local = /^https?:\/\/(localhost|127\.|\[::1\])/.test(origin);
-  return `${local ? SITE : origin + pathname}#s=${code}`;
+  return `${local ? SITE : origin + pathname}#${hash}`;
 }
 
 /** { bug, summary, details, figure, items, conds, link? } → адрес страницы новой задачи */

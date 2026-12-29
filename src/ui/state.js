@@ -2,6 +2,7 @@
 // Здесь нет обращений к DOM — модуль проверяется тестами в Node.
 import { KINDS, BASES, defaultSpec } from '../geom/solids.js';
 import { ownersOf } from '../geom/construct.js';
+import { pack, unpack } from './pack.js';
 
 export const VERSION = 1;
 export const DEFAULT_OPTS = { alpha: 0.1, hidden: true, labels: true };
@@ -86,20 +87,20 @@ export function validState(s) {
 /** То, что попадает в ссылку и в файл задачи */
 export const packState = (s) => ({ version: VERSION, spec: s.spec, items: s.items, seq: s.seq, conds: s.conds });
 
-export function encodeState(s) {
-  const bytes = new TextEncoder().encode(JSON.stringify(packState(s)));
-  let bin = '';
-  bytes.forEach((b) => { bin += String.fromCharCode(b); });
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** Задача → часть адреса после «#»: «z=…», сжатый JSON (см. pack.js) */
+export const encodeState = (s) => `z=${pack(JSON.stringify(packState(s)))}`;
+
+/** Раньше ссылки были «s=…» — JSON в base64 без сжатия. Они уже разосланы, поэтому читаем и их */
+function unpackBase64(code) {
+  const bin = atob(code.replace(/-/g, '+').replace(/_/g, '/'));
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
 }
 
-/** Раскодирует строку из ссылки (без «#s=»); null — если это не задача */
-export function decodeState(code) {
-  if (!/^[\w-]+$/.test(code)) return null;
-  try {
-    const bin = atob(code.replace(/-/g, '+').replace(/_/g, '/'));
-    return validState(JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))));
-  } catch { return null; }
+/** Раскодирует часть адреса после «#»; null — если это не задача */
+export function decodeState(hash) {
+  const m = /^([sz])=([\w-]+)$/.exec(hash);
+  if (!m) return null;
+  try { return validState(JSON.parse((m[1] === 'z' ? unpack : unpackBase64)(m[2]))); } catch { return null; }
 }
 
 /**

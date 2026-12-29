@@ -84,10 +84,9 @@ function replaceState(next) { commit(); app.state = next; resetUi(); shownIds = 
 // Ссылка на задачу: всё состояние упаковано в адрес после #
 const encodeState = () => encodeTask(app.state);
 function fromHash() {
-  const m = /^#s=(.*)$/.exec(location.hash);
-  if (!m) return null;
+  if (!/^#[sz]=/.test(location.hash)) return null;
+  const r = decodeState(location.hash.slice(1));
   window.history.replaceState(null, '', location.pathname); // и у испорченной: иначе ошибка всплывала бы при каждом обновлении
-  const r = decodeState(m[1]);
   if (!r) { setTimeout(() => toast(tx`Не удалось открыть задачу по ссылке: она обрезана или испорчена`)); return null; }
   if (r.dropped) setTimeout(() => toast(tx`Ссылка на задачу: пропущено испорченных построений и условий — ${r.dropped}`));
   return r.state;
@@ -213,7 +212,7 @@ $('#fb-form').addEventListener('submit', (e) => {
 });
 
 $('#copy-link').addEventListener('click', async () => {
-  const url = `${location.origin}${location.pathname}#s=${encodeState()}`;
+  const url = `${location.origin}${location.pathname}#${encodeState()}`;
   try { await navigator.clipboard.writeText(url); toast(tx`Ссылка на задачу скопирована`); } catch { window.prompt(tx`Скопируйте ссылку на задачу:`, url); }
 });
 
