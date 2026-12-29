@@ -592,3 +592,42 @@ test('фигура одной строкой', () => {
   assert.deepEqual(describeSpec({ ...defaultSpec('prism'), tilt: 'oblique' }).parts, ['правильный треугольник', 'наклонная', 'сторона основания 2', 'высота 3', 'сдвиг верхнего основания x = 1', 'сдвиг верхнего основания y = 1']);
   assert.deepEqual(describeSpec(defaultSpec('ball')), { title: 'Шар', parts: ['радиус 3'] });
 });
+
+test('фигура из списка строится сразу: прежние размеры, которые к ней не подходят, меняются', async () => {
+  const { settle, KINDS, BASES } = await import('../src/geom/solids.js');
+  const def = defaultSpec('pyramid');
+  for (const kind of Object.keys(KINDS)) for (const base of KINDS[kind].bases ?? [null]) for (const hmode of ['h', 'edge']) for (const apex of ['center', '0', '2', 'custom']) {
+    for (const p of [{ a: '24' }, { a: 'a', h: '2a' }, { a: '2', l: '1' }]) {
+      const s = settle({ ...defaultSpec(kind), base, hmode, apex, p: { ...def.p, ...p } });
+      assert.doesNotThrow(() => buildSolid(s), `${kind}, ${BASES[base]?.title}, ${hmode}, ${apex}, ${JSON.stringify(p)}`);
+    }
+  }
+  // подходящие размеры не трогаем, буква переходит и на координаты, а у тел вращения исчезает
+  assert.deepEqual(settle({ ...def, p: { ...def.p, a: '24' } }).p.a, '24');
+  assert.equal(settle({ ...def, base: 'poly', p: { ...def.p, h: '2a' } }).p.pts, '0 0; 4a 0; 5a 3a; a 4a');
+  assert.equal(settle({ ...defaultSpec('cone'), p: { ...def.p, h: '2a' } }).p.h, '2');
+});
+
+test('фигура-замена при ошибке в размерах: те же вершины, что у задачи', async () => {
+  const { standIn } = await import('../src/geom/solids.js');
+  const broken = (more) => ({ ...defaultSpec('pyramid'), ...more, p: { ...defaultSpec('pyramid').p, a: '24', h: '4a√30', ...more.p } });
+  assert.deepEqual(standIn(broken({})).names, ['A', 'B', 'C', 'D', 'S']); // а не куб ABCDA₁B₁C₁D₁
+  assert.deepEqual(standIn(broken({ base: 'tri', names: ['M', 'N', 'K', 'P'] })).names, ['M', 'N', 'K', 'P']);
+  assert.equal(standIn(broken({ base: 'poly', p: { pts: '0 0; 4 0; 5 2; 4 4; 0 4' } })).verts.length, 6);
+  for (const base of ['rhomb', 'hex', 'poly']) assert.equal(standIn(broken({ base, hmode: 'edge' })).standIn, true);
+});
+
+test('объём пирамиды: три точки по очереди — треугольник, клик по грани — вся грань', () => {
+  const C = solid('cube'), refs = [v(C, 'A₁'), v(C, 'A'), v(C, 'B'), v(C, 'C')];
+  const r = run(C, [{ id: 'a', kind: 'pyrVol', refs, tri: true }, { id: 'b', kind: 'pyrVol', refs }]);
+  assert.equal(rows(r('a'))['Объём'], '4/3');
+  assert.equal(rows(r('b'))['Объём'], '8/3');
+});
+
+test('решение называет основание перпендикуляра так же, как чертёж', async () => {
+  const { explain } = await import('../src/geom/explain.js');
+  const C = solid('cube'), perp = (id, p) => ({ id, kind: 'perpPlane', refs: [v(C, p), v(C, 'A₁'), v(C, 'B'), v(C, 'D')] });
+  const items = [perp('p', 'A'), perp('q', 'C₁')], ctx = evaluate(C, items);
+  const names = items.map((it) => ctx.points.get(`${it.id}:H`).name);
+  items.forEach((it, i) => assert.ok(explain(it, ctx).at(-1).startsWith(`Основание перпендикуляра: ${names[i]} = `)));
+});

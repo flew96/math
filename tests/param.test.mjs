@@ -289,3 +289,40 @@ test('периодический разбор: один период, концы
     '−π/2 + 2πk < a < π/2 + 2πk', 'a = π/2 + 2πk', 'π/2 + 2πk < a < 3π/2 + 2πk', 'a = 3π/2 + 2πk',
   ]);
 });
+
+test('аргумент функции без скобок: слитные множители — внутрь, до следующей функции или скобки с x', () => {
+  const near = (src, want, x = 0.7, a = 1.3) => assert.ok(Math.abs(value(src, x, a) - want) < 1e-12, src);
+  near('sin 2x', Math.sin(1.4));
+  near('cos πx', Math.cos(0.7 * Math.PI));
+  near('ln 2x', Math.log(1.4));
+  near('sin ax', Math.sin(0.91));
+  near('sin²2x', Math.sin(1.4) ** 2);
+  near('sin 2x cos x', Math.sin(1.4) * Math.cos(0.7));
+  near('sin 2(x+1)', Math.sin(3.4));
+  near('sin x(x+1)', Math.sin(0.7) * 1.7);
+  near('sin x/2', Math.sin(0.7) / 2);
+  near('sin -x', -Math.sin(0.7));
+  near('log_2 3x + log₂ 3x', 2 * Math.log2(2.1));
+  near('log2(x)', Math.log2(0.7));
+  near('√2x', Math.SQRT2 * 0.7);
+  assert.equal(toHtml(parseEquation('sin x/2').left), '(sin <i>x</i>)/2'); // видно, что не sin(x/2)
+  assert.equal(toHtml(parseEquation('1/2x').left), '(1/2)<i>x</i>');
+});
+
+test('модуль в модуле без пробелов и скобок', () => {
+  assert.equal(value('|x^2-2|x|-3|', 1), 4);
+  assert.equal(value('|2|x|-1|', -3), 5);
+  assert.equal(value('|(2|x|-1)|', -3), 5);
+  assert.equal(value('|1-2|x||', 3), 5);
+  assert.equal(value('||x+2a|-3a|', 1, 2), 1);
+  assert.equal(value('|x-a|x|-2a|', 1, 1), 2);
+  // а это по-прежнему произведения
+  assert.equal(value('|x||x-1|', 3), 6);
+  assert.equal(value('|x-1|x|x+2|', 3), 30);
+  assert.equal(value('|x|+2|x-1|', 3), 7);
+});
+
+test('русские буквы — и заглавные; неожиданный знак назван своим именем', () => {
+  assert.equal(value('2Х + А', 1, 3), 5);
+  assert.throws(() => parseEquation('x = = 1'), /Неожиданный знак «=»/);
+});

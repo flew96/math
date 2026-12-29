@@ -1,7 +1,7 @@
 // Сцена чертежа и привязка кликов (src/ui/scene.js) — без DOM
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSolid, defaultSpec } from '../src/geom/solids.js';
+import { buildSolid, defaultSpec, KINDS } from '../src/geom/solids.js';
 import { evaluate } from '../src/geom/construct.js';
 import { buildScene, snapPick } from '../src/ui/scene.js';
 
@@ -41,4 +41,21 @@ test('привязка клика: вершина, середина ребра, 
   const f = 0, o = S.verts[S.faces[f][0]], e1 = S.verts[S.faces[f][1]], e2 = S.verts[S.faces[f].at(-1)];
   const p = o.map((x, k) => x + (e1[k] - x) / 2 + (e2[k] - x) / 2);
   assert.deepEqual(snapPick({ type: 'face', f, p }, S, cube).def, { t: 'face', f, u: '6/12', v: '6/12' });
+});
+
+test('клик по грани не ставит точку за её краем: треугольные, трапециевидные и многоугольные грани', () => {
+  for (const base of KINDS.pyramid.bases) {
+    const S = buildSolid({ ...defaultSpec('pyramid'), base }), sc = buildScene({ solid: S, ctx: evaluate(S, []), items: [], steps: null, picked: [], traceOf: () => null });
+    S.faces.forEach((face, f) => {
+      const vs = face.map((i) => sc.verts[i]), mid = [0, 1, 2].map((k) => vs.reduce((s, v) => s + v[k], 0) / vs.length);
+      // точки у самых рёбер: 1% пути к центру
+      vs.forEach((v, i) => {
+        const w = vs[(i + 1) % vs.length];
+        for (const t of [0.13, 0.46, 0.54, 0.88]) {
+          const p = v.map((x, k) => (x + (w[k] - x) * t) * 0.99 + mid[k] * 0.01), at = snapPick({ type: 'face', f, p }, sc, S).p;
+          for (const pl of sc.planes) assert.ok(pl.n.reduce((s, x, k) => s + x * at[k], 0) <= pl.d + 1e-9, `${base}, грань ${S.faceNames[f]}`);
+        }
+      });
+    });
+  }
 });

@@ -1,7 +1,7 @@
 // Формулы с неизвестными x, y и параметром a: разбор текста, запись «как в тетради» и быстрая функция для счёта.
 //
 // Понимает то, что пишут в задачах ЕГЭ: 2x, (x-1)(x+2), x², |x - a|, √(x+3), sqrt x, log_2(x), log_(a)(x),
-// log(2, x), ln, lg, sin²x, tg, ctg, arcsin…, e, π, min, max. Русские «а» и «х» тоже понимаются.
+// log(2, x), ln, lg, sin²x, sin 2x, tg, ctg, arcsin…, e, π, min, max. Русские «а» и «х» тоже понимаются.
 // Область определения считается точно так, как в школе: корень — из неотрицательного, логарифм — из
 // положительного, знаменатель не ноль. Для этого функция принимает третий аргумент t — допуск на границе.
 
@@ -16,7 +16,9 @@ const ALIAS = { tan: 'tg', cot: 'ctg', arctan: 'arctg', arccot: 'arcctg', sign: 
 const FN_TEXT = { tg: tx`tg`, ctg: tx`ctg`, arctg: tx`arctg`, arcctg: tx`arcctg`, lg: tx`lg` };
 const fnText = (f) => FN_TEXT[f] || f;
 const NAMES = [...Object.keys(FUNCS), 'pi'].sort((p, q) => q.length - p.length);
-const SUP = { '²': '2', '³': '3', '⁴': '4' };
+const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹', SUBS = '₀₁₂₃₄₅₆₇₈₉'; // x², log₂ x
+const LOOKALIKE = { а: 'a', х: 'x', у: 'y', е: 'e' }; // русские буквы, неотличимые от нужных латинских
+const SIGN = { '<': '<', '>': '>', '<=': '≤', '>=': '≥', '!=': '≠', '=': '=' };
 const CMP = { '<': '<', '>': '>', '<=': '<=', '>=': '>=', '≤': '<=', '≥': '>=', '!=': '!=', '≠': '!=', '=': '=' };
 
 export class ExprError extends Error {
@@ -27,7 +29,7 @@ export class ExprError extends Error {
 
 function tokenize(src) {
   const out = [];
-  const s = src.replace(/[а]/g, 'a').replace(/[х]/g, 'x').replace(/[у]/g, 'y').replace(/[−–—]/g, '-').replace(/[·×∙⋅]/g, '*').replace(/÷/g, '/');
+  const s = src.replace(/[ахуе]/gi, (c) => LOOKALIKE[c.toLowerCase()]).replace(/[−–—]/g, '-').replace(/[·×∙⋅]/g, '*').replace(/÷/g, '/');
   let i = 0;
   while (i < s.length) {
     const c = s[i];
@@ -43,9 +45,15 @@ function tokenize(src) {
       i += raw.length;
       continue;
     }
-    if (SUP[c]) { out.push({ t: '^', at }, { t: 'num', v: Number(SUP[c]), at }); i++; continue; }
+    const small = SUP.includes(c) ? SUP : SUBS.includes(c) ? SUBS : null;
+    if (small) {
+      let digits = '';
+      while (i < s.length && small.includes(s[i])) digits += small.indexOf(s[i++]);
+      out.push({ t: small === SUP ? '^' : '_', at }, { t: 'num', v: Number(digits), at });
+      continue;
+    }
     if (c === 'π') { out.push({ t: 'const', v: 'pi', at }); i++; continue; }
-    if (c === '√') { out.push({ t: 'func', v: 'sqrt', at }); i++; continue; }
+    if (c === '√' || c === '∛') { out.push({ t: 'func', v: c === '√' ? 'sqrt' : 'cbrt', at }); i++; continue; }
     if (/[a-z]/i.test(c)) {
       const rest = s.slice(i).toLowerCase();
       const name = NAMES.find((n) => rest.startsWith(n));
@@ -93,8 +101,16 @@ function insideTwoArg(toks) {
 // Узлы: {k:'num', v} {k:'var', v:'x'|'a'} {k:'const', v:'pi'|'e'} {k:'neg', a} {k:'+'|'-'|'*'|'/'|'^', a, b}
 // {k:'fn', f, args:[…]}  {k:'abs', a}
 
+const constant = (n) => !uses(n, 'x') && !uses(n, 'y') && !uses(n, 'a');
+
 class Parser {
-  constructor(src) { this.toks = tokenize(src); this.i = 0; this.absDepth = 0; }
+  /** opens — номера черт «|», которые открывают вложенный модуль, хотя могли бы закрыть внешний (см. parse) */
+  constructor(toks, opens) {
+    this.toks = toks; this.i = 0;
+    this.absDepth = 0; // сколько модулей открыто внутри текущей скобки
+    this.opens = opens; this.unsure = []; // черты, которые можно понять двояко
+    this.odd = 0; // сколько модулей выглядят странно: |−3|, |2|
+  }
   get peek() { return this.toks[this.i]; }
   next() { return this.toks[this.i++]; }
   expect(t, msg) {
@@ -115,8 +131,19 @@ class Parser {
   startsFactor() {
     const t = this.peek.t;
     if (t === 'num' || t === 'var' || t === 'const' || t === 'func' || t === '(' || t === '{') return true;
-    // «|» после множителя внутри модуля закрывает его, снаружи — открывает новый: |x||x-1|
-    return t === '|' && this.absDepth === 0;
+    // «|» после множителя внутри модуля обычно закрывает его, снаружи — открывает новый: |x||x-1|
+    if (t !== '|') return false;
+    if (this.absDepth === 0) return true;
+    if (!this.unsure.includes(this.i)) this.unsure.push(this.i);
+    return this.opens.has(this.i);
+  }
+  /** Внутри скобок черта не может закрыть модуль, открытый снаружи: |(2|x| - 1)| */
+  nested(parseInside) {
+    const outer = this.absDepth;
+    this.absDepth = 0;
+    const r = parseInside();
+    this.absDepth = outer;
+    return r;
   }
 
   term() {
@@ -151,21 +178,38 @@ class Parser {
       case 'const': this.next(); return { k: 'const', v: tok.v };
       case '(': case '{': {
         this.next();
-        const e = this.expr();
+        const e = this.nested(() => this.expr());
         this.expect(tok.t === '(' ? ')' : '}', tx`Не хватает закрывающей скобки`);
         return e;
       }
       case '|': {
         this.next();
         this.absDepth++;
+        const signed = this.peek.t === '-' || this.peek.t === '+';
         const e = this.expr();
         this.absDepth--;
+        if (signed || constant(e)) this.odd++;
         this.expect('|', tx`Не хватает закрывающей черты модуля «|»`);
         return { k: 'abs', a: e };
       }
       case 'func': return this.call();
       case 'end': throw new ExprError(tx`Формула оборвалась — чего-то не хватает в конце`, tok.at);
-      default: throw new ExprError(tx`Неожиданный знак «${tok.t}»`, tok.at);
+      default: throw new ExprError(tx`Неожиданный знак «${tok.t === 'cmp' ? SIGN[tok.v] : tok.t}»`, tok.at);
+    }
+  }
+
+  /**
+   * Аргумент функции без скобок: sin x, sin 2x, cos πx, ln 2ax, sin 2(x+1), sin -x. Множители, записанные слитно,
+   * относятся к аргументу до знака действия, до следующей функции и — если неизвестное уже было — до скобки:
+   * sin 2x cos x = sin(2x)·cos x, sin x(x+1) = sin(x)·(x+1).
+   */
+  bareArg() {
+    if (this.peek.t === '-') { this.next(); return { k: 'neg', a: this.bareArg() }; }
+    let left = this.power();
+    for (;;) {
+      const t = this.peek.t, inner = t === 'num' || t === 'var' || t === 'const';
+      if (!inner && !(constant(left) && (t === '(' || t === '{' || t === '|') && this.startsFactor())) return left;
+      left = { k: '*', a: left, b: this.power() };
     }
   }
 
@@ -176,17 +220,21 @@ class Parser {
     if (f === 'log' && this.peek.t === '_') {
       this.next();
       base = this.peek.t === 'num' ? { k: 'num', v: this.next().v } : this.primary();
-    }
+    } else if (f === 'log' && this.peek.t === 'num') base = { k: 'num', v: this.next().v }; // log2(x): без основания логарифма не бывает
     if (this.peek.t === '^' && f !== 'sqrt') { this.next(); pow = this.primary(); }
     let args;
     if (this.peek.t === '(') {
       this.next();
-      args = [this.expr()];
-      while (this.peek.t === ',' || this.peek.t === ';') { this.next(); args.push(this.expr()); }
+      args = this.nested(() => {
+        const list = [this.expr()];
+        while (this.peek.t === ',' || this.peek.t === ';') { this.next(); list.push(this.expr()); }
+        return list;
+      });
       this.expect(')', tx`Не хватает закрывающей скобки после аргументов функции`);
     } else {
-      if (!this.startsFactor() && this.peek.t !== '|') throw new ExprError(tx`После ${fnText(f)} нужен аргумент`, this.peek.at);
-      args = [this.power()];
+      const root = f === 'sqrt' || f === 'cbrt'; // черту корня текстом не показать: √2x — это √2 · x
+      if (!['|', ...(root ? [] : ['-'])].includes(this.peek.t) && !this.startsFactor()) throw new ExprError(tx`После ${fnText(f)} нужен аргумент`, this.peek.at);
+      args = [root ? this.power() : this.bareArg()];
     }
     let node;
     if (f === 'log') {
@@ -204,12 +252,39 @@ class Parser {
   }
 }
 
+/**
+ * Разбор текста функцией read(parser). Черта «|» после множителя внутри модуля двусмысленна: в |x||x-1| она закрывает
+ * модуль, а в |x² - 2|x| - 3| — открывает вложенный. Сначала считаем её закрывающей; если так не разбирается или
+ * выходит бессмыслица вроде |−3|, пробуем открывать.
+ */
+function parse(src, read) {
+  const toks = tokenize(src);
+  let best = null, failed = null;
+  const queue = [new Set()];
+  for (let n = 0; n < queue.length && n < 300; n++) {
+    const opens = queue[n], p = new Parser(toks, opens);
+    try {
+      const value = read(p);
+      if (!best || p.odd < best.odd) best = { value, odd: p.odd };
+      if (!p.odd) break;
+    } catch (e) {
+      if (!(e instanceof ExprError)) throw e;
+      failed ??= e;
+    }
+    const last = Math.max(-1, ...opens);
+    for (const i of p.unsure) if (i > last) queue.push(new Set([...opens, i]));
+  }
+  if (!best) throw failed;
+  return best.value;
+}
+
 /** Выражение без знаков сравнения */
 export function parseExpr(src) {
-  const p = new Parser(src);
-  const e = p.expr();
-  if (p.peek.t !== 'end') throw new ExprError(p.peek.t === 'cmp' ? tx`Здесь не нужен знак сравнения` : tx`Лишнее в конце: «${src.slice(p.peek.at)}»`, p.peek.at);
-  return e;
+  return parse(src, (p) => {
+    const e = p.expr();
+    if (p.peek.t !== 'end') throw new ExprError(p.peek.t === 'cmp' ? tx`Здесь не нужен знак сравнения` : tx`Лишнее в конце: «${src.slice(p.peek.at)}»`, p.peek.at);
+    return e;
+  });
 }
 
 /** Число, записанное формулой без x и a: «2√2», «1/4», «-π/3» → значение */
@@ -224,17 +299,18 @@ export function evalConst(src) {
 /** Уравнение «левая = правая» или просто выражение (тогда «= 0») → { left, right } */
 export function parseEquation(src) {
   if (!src.trim()) throw new ExprError(tx`Впишите уравнение, например |x² − 4x| = a`, 0);
-  const p = new Parser(src);
-  const left = p.expr();
-  let right = { k: 'num', v: 0 };
-  if (p.peek.t === 'cmp') {
-    const op = p.next();
-    if (op.v !== '=') throw new ExprError(tx`Пока решаются уравнения — нужен знак «=»; ограничения на x впишите в поле ниже`, op.at);
-    right = p.expr();
-  }
-  if (p.peek.t === 'cmp') throw new ExprError(tx`Второй знак «=» лишний`, p.peek.at);
-  if (p.peek.t !== 'end') throw new ExprError(tx`Лишнее в конце: «${src.slice(p.peek.at)}»`, p.peek.at);
-  return { left, right };
+  return parse(src, (p) => {
+    const left = p.expr();
+    let right = { k: 'num', v: 0 };
+    if (p.peek.t === 'cmp') {
+      const op = p.next();
+      if (op.v !== '=') throw new ExprError(tx`Пока решаются уравнения — нужен знак «=»; ограничения на x впишите в поле ниже`, op.at);
+      right = p.expr();
+    }
+    if (p.peek.t === 'cmp') throw new ExprError(tx`Второй знак «=» лишний`, p.peek.at);
+    if (p.peek.t !== 'end') throw new ExprError(tx`Лишнее в конце: «${src.slice(p.peek.at)}»`, p.peek.at);
+    return { left, right };
+  });
 }
 
 /** Разрезать список условий по «;», «,» (но не в 0,5 и не внутри скобок) и по словам «и», and */
@@ -262,10 +338,12 @@ export function parseLines(src) {
   const out = [];
   for (const line of src.split('\n')) {
     for (const part of splitList(line)) {
-      const p = new Parser(part);
-      const first = p.expr(), chain = [];
-      while (p.peek.t === 'cmp') { const op = p.next(); chain.push({ op: op.v, at: op.at, e: p.expr() }); }
-      if (p.peek.t !== 'end') throw new ExprError(tx`Лишнее в конце: «${part.slice(p.peek.at)}»`, p.peek.at);
+      const { first, chain } = parse(part, (p) => {
+        const e = p.expr(), rest = [];
+        while (p.peek.t === 'cmp') { const op = p.next(); rest.push({ op: op.v, at: op.at, e: p.expr() }); }
+        if (p.peek.t !== 'end') throw new ExprError(tx`Лишнее в конце: «${part.slice(p.peek.at)}»`, p.peek.at);
+        return { first: e, chain: rest };
+      });
       if (!chain.length) { out.push({ kind: 'eq', eq: { left: first, right: { k: 'num', v: 0 } } }); continue; }
       const eqs = chain.filter((c) => c.op === '=').length;
       if (eqs === 1 && chain.length === 1) { out.push({ kind: 'eq', eq: { left: first, right: chain[0].e } }); continue; }
@@ -287,17 +365,20 @@ export function parseConstraints(src) {
   const parts = splitList(src);
   const out = [];
   for (const part of parts) {
-    const p = new Parser(part);
-    let left = p.expr();
-    if (p.peek.t !== 'cmp') throw new ExprError(tx`В ограничении «${part}» нужен знак сравнения: ≥, ≤, >, <, ≠`, 0);
-    while (p.peek.t === 'cmp') {
-      const op = p.next().v;
-      if (op === '=') throw new ExprError(tx`В ограничениях знак «=» не нужен: впишите его в само уравнение`, 0);
-      const right = p.expr();
-      out.push({ a: left, op, b: right });
-      left = right;
-    }
-    if (p.peek.t !== 'end') throw new ExprError(tx`Лишнее в ограничении «${part}»`, 0);
+    out.push(...parse(part, (p) => {
+      const found = [];
+      let left = p.expr();
+      if (p.peek.t !== 'cmp') throw new ExprError(tx`В ограничении «${part}» нужен знак сравнения: ≥, ≤, >, <, ≠`, 0);
+      while (p.peek.t === 'cmp') {
+        const op = p.next().v;
+        if (op === '=') throw new ExprError(tx`В ограничениях знак «=» не нужен: впишите его в само уравнение`, 0);
+        const right = p.expr();
+        found.push({ a: left, op, b: right });
+        left = right;
+      }
+      if (p.peek.t !== 'end') throw new ExprError(tx`Лишнее в ограничении «${part}»`, 0);
+      return found;
+    }));
   }
   return out;
 }
@@ -565,12 +646,13 @@ export function toHtml(n, parent = 0) {
     case '+': return wrap(`${toHtml(n.a, 1)} + ${toHtml(n.b, 1)}`, 1);
     case '-': return wrap(`${toHtml(n.a, 1)} − ${toHtml(n.b, 1.5)}`, 1);
     case '*': {
-      const a = toHtml(n.a, 3), b = toHtml(n.b, 3);
+      // (1/2)x, (sin x)(x + 1): без скобок множитель читался бы как часть знаменателя или аргумента
+      const a = bracket(n.a, n.a.k === '/' || (bareFn(n.a) && !startsFn(n.b))), b = toHtml(n.b, 3);
       // число·число и множитель, начинающийся с цифры, — с точкой; иначе — без знака: 2x, x(x+1)
       const dot = /^[\d−(]?\d/.test(b.replace(/<[^>]+>/g, '')) || /^−/.test(b);
       return wrap(`${a}${dot ? '·' : ''}${b}`, 3);
     }
-    case '/': return wrap(`${toHtml(n.a, 3)}/${toHtml(n.b, 3.5)}`, 3);
+    case '/': return wrap(`${bracket(n.a, bareFn(n.a))}/${toHtml(n.b, 3.5)}`, 3);
     case '^': return wrap(`${toHtml(n.a, 6)}<sup>${toHtml(n.b, 0)}</sup>`, 5);
     case 'abs': return `|${toHtml(n.a, 0)}|`;
     case 'fn': {
@@ -585,6 +667,10 @@ export function toHtml(n, parent = 0) {
   }
   return '';
 }
+/** Запись кончается функцией без скобок: sin x, 2 ln x */
+const bareFn = (n) => (n.k === 'fn' ? /^(var|num|const)$/.test(n.args.at(-1).k) && !/^(sqrt|cbrt|abs|min|max)$/.test(n.f) : n.k === '*' && bareFn(n.b));
+const startsFn = (n) => (n.k === 'fn' ? !/^(sqrt|cbrt|abs)$/.test(n.f) : n.k === '*' && startsFn(n.a));
+const bracket = (n, need) => (need ? `(${toHtml(n, 0)})` : toHtml(n, 3));
 const arg = (n) => (n.k === 'var' || n.k === 'num' || n.k === 'const' ? ` ${toHtml(n, 0)}` : `(${toHtml(n, 0)})`);
 
 export const equationHtml = (eq) => `${toHtml(eq.left)} = ${toHtml(eq.right)}`;

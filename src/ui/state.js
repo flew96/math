@@ -34,7 +34,7 @@ function cleanItems(items) {
 
 function cleanConds(conds, ids) {
   if (!Array.isArray(conds)) return [];
-  return conds.filter((c) => isObj(c) && isStr(c.unknown) && typeof c.text === 'string' && isObj(c.target)
+  return conds.filter((c) => isObj(c) && isStr(c.id) && isStr(c.key) && isStr(c.unknown) && typeof c.text === 'string' && isObj(c.target)
     && (c.target.src === 'figure' ? isStr(c.target.key) : c.target.src === 'item' && ids.has(c.target.id)));
 }
 
@@ -74,8 +74,11 @@ export function validState(s) {
   const { items, ids, dropped } = cleanItems(m.items);
   const conds = cleanConds(m.conds, ids);
   const lostConds = (Array.isArray(m.conds) ? m.conds.length : 0) - conds.length;
-  const seq = Number.isInteger(m.seq) && m.seq > 0 ? m.seq : 1000;
-  const opts = isObj(m.opts) ? { ...DEFAULT_OPTS, ...m.opts } : { ...DEFAULT_OPTS };
+  // номер следующего построения: больше всех занятых, иначе новое построение получит чужой id
+  const taken = [...items, ...conds].map((x) => +(/^[a-z](\d{1,9})$/.exec(x.id)?.[1] ?? 0));
+  const seq = Math.max(Number.isInteger(m.seq) && m.seq > 0 ? m.seq : 1000, ...taken.map((k) => k + 1));
+  const opts = { ...DEFAULT_OPTS };
+  for (const k of Object.keys(opts)) if (typeof m.opts?.[k] === typeof opts[k]) opts[k] = m.opts[k];
   const out = { ...m, opts, seq, items, conds };
   return { state: out, dropped: dropped + lostConds };
 }

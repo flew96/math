@@ -1,11 +1,11 @@
 // Левая панель: фигура и её размеры, ползунки, обозначения вершин, объём и площадь
-import { fmtNum, fmtVal, fmtApprox, valToNumber, isPlain, parseNum, parseDim, unitStr } from '../math/num.js';
-import { KINDS, BASES, SCALARS, DEFAULT_PARAMS, defaultSpec, describeSpec, specUnit, parseNames, relabel, harmonize } from '../geom/solids.js';
-import { UNIT } from '../geom/fit.js';
+import { Num, fmtNum, fmtVal, fmtApprox, valToNumber, isPlain, parseNum, parseDim, unitStr } from '../math/num.js';
+import { KINDS, BASES, SCALARS, DEFAULT_PARAMS, buildSolid, defaultSpec, describeSpec, specUnit, parseNames, relabel, harmonize, settle } from '../geom/solids.js';
+import { UNIT, swapHeight } from '../geom/fit.js';
 import { $, app, ui, refresh, commit, resetUi } from './store.js';
 import { fitBtn, fitForm, depMark, condsHtml } from './conditions.js';
 import { toast } from './notify.js';
-import { esc, helpHtml } from './util.js';
+import { esc, helpHtml, morph } from './util.js';
 import { icon, solidIcon } from './icons.js';
 import { tx } from '../i18n.js';
 
@@ -18,18 +18,20 @@ const help = (key, summary, body) => helpHtml(key, summary, body, ui.helpOpen.ha
 function approxOf(raw) { try { return parseDim(raw).v.toNumber(); } catch { return NaN; } }
 
 /**
- * При переключении «высота ↔ боковое ребро» новое поле заполняем значением,
- * которое было у текущей фигуры, — пирамида на чертеже не меняется.
+ * Переключение «высота ↔ боковое ребро»: новое поле заполняем значением, которое было у текущей фигуры, —
+ * пирамида на чертеже не меняется. Условия задачи и знак «?» переходят на новое поле.
  */
-function keepShape(mode) {
-  const p = { ...app.state.spec.p };
-  if (app.specError || !app.solid.info?.length) return p;
-  const u = app.solid.unit || '';
-  if (mode === 'edge') {
-    const [, l] = app.solid.info[0];
-    if (l.t) p.l = fmtNum(l, u); // точное число (не «неупрощаемый корень»)
-  } else p.h = fmtNum(app.solid.params.h, u);
-  return p;
+function switchHeight(mode) {
+  const height = (S) => S.params.h;
+  const edge = (S) => { const l = S.spec.hmode === 'edge' ? S.params.l : S.info[0][1]; return l instanceof Num ? l : null; }; // null — вложенный корень
+  const [now, was] = mode === 'edge' ? [edge, height] : [height, edge];
+  const text = (S, f) => { const v = f(S); return v && fmtNum(v, S.unit || ''); };
+  const { spec, conds } = app.state, ok = !app.specError;
+  // буква, найденная из условия, в поле остаётся буквой, а в самом условии — уже число
+  const value = ok && text(buildSolid(spec), now);
+  const next = swapHeight(spec, conds, mode, ok && text(app.solid, was));
+  if (value) next.spec.p = { ...spec.p, [mode === 'edge' ? 'l' : 'h']: value };
+  Object.assign(app.state, next);
 }
 
 /** Ползунок шагает по «хорошим» дробям, поэтому значения остаются точными */
@@ -52,18 +54,16 @@ export function renderFigure() {
   const opt = (v, t, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
   const unit = specUnit(s);
   // подписи полей — с именами вершин, которые выбрал пользователь
-  const fresh = !app.specError && app.solid.from === s && !k.round;
-  const rl = (t) => (fresh ? relabel(t, app.solid.defaultNames, app.solid.names) : t);
+  const rl = (t) => (k.round ? t : relabel(t, app.solid.defaultNames, app.solid.names));
   let html = `<label class="field"><span>${tx`Фигура`}</span><select data-spec="kind">${kindOptions(s.kind)}</select></label>`;
   if (k.bases) html += `<label class="field"><span>${tx`Основание`}</span><select data-spec="base">${k.bases.map((b) => opt(b, BASES[b].title, s.base)).join('')}</select></label>`;
   if (k.tilt) html += `<label class="field"><span>${tx`Боковые рёбра`}</span><select data-spec="tilt">${opt('right', tx`перпендикулярны основанию (прямая)`, s.tilt || 'right')}${opt('oblique', tx`наклонные (наклонная призма)`, s.tilt)}</select></label>`;
   if (k.hmode) html += `<label class="field"><span>${tx`Высоту задаём`}</span><select data-spec="hmode">${opt('h', tx`высотой`, s.hmode || 'h')}${opt('edge', tx`боковым ребром`, s.hmode)}</select></label>`;
   if (k.apex) {
-    const n = !app.specError && app.solid.from === s ? app.solid.baseSize : { tri: 3, rtri: 3, tri3: 3, hex: 6 }[s.base] || 4;
+    const n = app.solid.baseSize;
     const centerName = s.base === 'rtri' ? tx`в середину гипотенузы` : ['tri3', 'trap', 'poly'].includes(s.base) ? tx`в центроид вершин основания` : tx`в центр основания`;
     const who = s.kind === 'frustum' ? tx`Вершина полной пирамиды проецируется` : rl(tx`Вершина S проецируется`);
-    const vn = fresh ? app.solid.names : [...'ABCDEFGH'];
-    html += `<label class="field"><span>${who}</span><select data-spec="apex">${opt('center', centerName, s.apex)}${vn.slice(0, n).map((c, i) => opt(String(i), tx`в вершину ${c}`, s.apex)).join('')}${opt('custom', tx`в произвольную точку (x; y)`, s.apex)}</select></label>`;
+    html += `<label class="field"><span>${who}</span><select data-spec="apex">${opt('center', centerName, s.apex)}${app.solid.names.slice(0, n).map((c, i) => opt(String(i), tx`в вершину ${c}`, s.apex)).join('')}${opt('custom', tx`в произвольную точку (x; y)`, s.apex)}</select></label>`;
   }
   const unknown = new Set((app.state.conds || []).map((c) => c.unknown));
   html += '<div class="params">' + k.params(s).map(([key, label, mode]) => {
@@ -83,13 +83,14 @@ export function renderFigure() {
   if (unit) html += `<p class="fine">${tx`Ползунки меняют множитель при ${esc(unit)}.`}</p>`;
   if (unit && unknown.has(UNIT) && s.unitVal) html += `<p class="fine solvedline">${tx`Из условия: <b>${esc(unit)} = ${esc(s.unitVal)}</b> — ответы ниже посчитаны при этом значении.`}</p>`;
   if (!k.round) {
-    const names = fresh ? app.solid.names : [];
-    const shown = names.every((x) => x.length === 1) ? names.join('') : names.join(' ');
-    html += `<label class="field"><span>${tx`Обозначения вершин`}</span><input data-names value="${esc(shown)}" spellcheck="false" autocomplete="off" aria-describedby="names-help"></label>`
+    html += `<label class="field"><span>${tx`Обозначения вершин`}</span><input data-names value="${esc(namesLine())}" spellcheck="false" autocomplete="off" aria-describedby="names-help"></label>`
       + help('names', tx`Как обозначать вершины`, `<p class="fine" id="names-help">${tx`По порядку, например <code>ABCD</code> вместо <code>ABCS</code>; с индексами — через пробел: <code>A B C A1 B1 C1</code>. Пустое поле — обозначения по умолчанию.`}</p>`);
   }
-  $('#figure').innerHTML = html;
+  morph($('#figure'), html);
 }
+
+/** Обозначения вершин одной строкой: «ABCS», а если есть индексы — через пробел */
+const namesLine = () => { const n = app.solid.names; return n.join(n.every((x) => x.length === 1) ? '' : ' '); };
 
 // Строка «Пирамида · квадрат · высота 6» раскрывает поля с размерами. Выбор помним: кто меняет размеры часто,
 // у того поля останутся открытыми.
@@ -99,7 +100,7 @@ try { figureOpen = localStorage.getItem(PANEL) === '1'; } catch { /* храни�
 
 function renderSummary() {
   const s = app.state.spec, { title, parts } = describeSpec(s);
-  const names = !app.specError && app.solid.from === s && !KINDS[s.kind].round;
+  const names = !KINDS[s.kind].round;
   // число не отрывается от своей подписи, а точка-разделитель остаётся в конце строки
   const text = parts.map((t) => (names ? relabel(t, app.solid.defaultNames, app.solid.names) : t).replace(/ (?=\S+$)/, '\u00a0')).join('\u00a0· ');
   const open = figureOpen || !!app.specError; // при ошибке в размерах поля должны быть перед глазами
@@ -120,14 +121,15 @@ function valHtml(v, deg) {
 
 export function renderFigureInfo() {
   renderSummary();
-  $('#figure-info').innerHTML = app.specError
-    ? `<p class="err">${esc(app.specError)}</p>`
+  // при ошибке условия остаются на виду: искомый размер в поле не исправить, только удалив или изменив условие
+  morph($('#figure-info'), app.specError
+    ? `<p class="err">${esc(app.specError)}</p>${condsHtml()}`
     : `<dl><dt>${tx`Объём`}</dt><dd>${valHtml(app.solid.volume, 3)}${fitBtn('figure', 'volume', { val: app.solid.volume, deg: 3 })}${depMark('figure|volume')}</dd><dt>${tx`Площадь поверхности`}</dt><dd>${valHtml(app.solid.surface, 2)}${fitBtn('figure', 'surface', { val: app.solid.surface, deg: 2 })}${depMark('figure|surface')}</dd>${(app.solid.info || []).map(([k, v, deg], i) => `<dt>${esc(k)}</dt><dd>${valHtml(v, deg)}${deg ? fitBtn('figure', 'info:' + i, { val: v, deg }) : ''}${depMark('figure|info:' + i)}</dd>`).join('')}</dl>`
       + fitForm('figure')
       + condsHtml()
       + (app.solid.unit ? `<p class="fine">${tx`Размеры заданы буквой: считаем, что ${esc(app.solid.unit)} > 0 — произвольная положительная длина. Ответы точны при любом таком ${esc(app.solid.unit)}.`}</p>` : '')
       + (app.solid.baseCoords && (app.state.spec.apex === 'custom' || app.state.spec.tilt === 'oblique' || app.state.spec.base === 'poly')
-        ? `<p class="fine coords">${tx`Координаты основания: ${esc(app.solid.baseCoords)}`}</p>` : '');
+        ? `<p class="fine coords">${tx`Координаты основания: ${esc(app.solid.baseCoords)}`}</p>` : ''));
 }
 
 // ──────────────────────────────── события ────────────────────────────────
@@ -143,9 +145,19 @@ $('#figure').addEventListener('input', (e) => {
   refresh();
 });
 
+// Движение закончено: пора решить условия и проверить незаданные размеры. Если ползунок вернули туда, откуда взяли,
+// события change не будет, поэтому ждём и отпускания, и ухода с поля.
+function endSlide() {
+  if (!app.sliding) return;
+  app.sliding = false;
+  if (app.state.conds.length || app.state.spec.free?.length) refresh(true);
+}
+for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, endSlide);
+$('#figure').addEventListener('focusout', (e) => { if (e.target.dataset.slide) endSlide(); });
+
 $('#figure').addEventListener('change', (e) => {
   const t = e.target;
-  if (t.dataset.slide) { app.sliding = false; if (app.state.conds.length) refresh(true); return; }
+  if (t.dataset.slide) return endSlide();
   if (t.dataset.param && t.dataset.param !== 'pts') {
     const sl = $(`#figure [data-slide="${t.dataset.param}"]`), v = approxOf(t.value);
     if (sl && Number.isFinite(v)) { sl.max = Math.max(+sl.max, Math.ceil(v)); sl.min = Math.min(+sl.min, Math.floor(v)); sl.value = v; }
@@ -165,7 +177,7 @@ $('#figure').addEventListener('change', (e) => {
       }
     } catch (err) {
       toast(tx`Обозначения вершин: ${err.message}`);
-      t.value = app.solid.names.every((x) => x.length === 1) ? app.solid.names.join('') : app.solid.names.join(' ');
+      t.value = namesLine();
       return;
     }
     commit();
@@ -175,19 +187,20 @@ $('#figure').addEventListener('change', (e) => {
   }
   if (t.dataset.spec) {
     commit();
-    const key = t.dataset.spec;
+    const key = t.dataset.spec, broken = app.specError;
     if (key === 'kind') app.state.spec = { ...defaultSpec(t.value), p: app.state.spec.p };
-    else if (key === 'hmode') app.state.spec = { ...app.state.spec, hmode: t.value, p: keepShape(t.value) };
+    else if (key === 'hmode') switchHeight(t.value);
     else app.state.spec = { ...app.state.spec, [key]: t.value };
     if (key === 'kind' || key === 'base') { app.state.items = []; app.state.conds = []; resetUi(); }
     if (key === 'base') { app.state.spec.apex = 'center'; delete app.state.spec.names; delete app.state.spec.free; }
-    app.state.spec = harmonize(app.state.spec);
+    // ошибку, которую пользователь ввёл сам, оставляем ему; но сам выбор из списка ошибкой кончаться не должен
+    app.state.spec = (broken && key !== 'kind' && key !== 'base' ? harmonize : settle)(app.state.spec);
     ui.tool = null; ui.picked = [];
     refresh(true);
   } else if (t.dataset.param) {
     commit();
     const key = t.dataset.param, v = t.value.trim();
-    const free = new Set(app.state.spec.free || []), wasFree = free.has(key);
+    const free = new Set(app.state.spec.free || []);
     if (v === '?' && key !== 'pts') {
       free.add(key);
       app.state.spec = { ...app.state.spec, free: [...free] };
@@ -195,11 +208,15 @@ $('#figure').addEventListener('change', (e) => {
     }
     free.delete(key);
     app.state.spec = { ...app.state.spec, free: free.size ? [...free] : undefined, p: { ...app.state.spec.p, [key]: v } };
-    if (wasFree) return refresh(true);
     // если у основания стало другое число вершин, старые построения к новой фигуре не относятся
-    const before = app.solid.verts.length;
-    refresh();
-    if (!app.specError && app.solid.verts.length !== before) { app.state.items = []; app.state.conds = []; delete app.state.spec.names; resetUi(); refresh(true); }
+    // (сравниваем только с настоящей прежней фигурой, а не с заменой на время ошибки)
+    const before = app.solid;
+    refresh(true);
+    if (key === 'pts' && !app.specError && !before.standIn && app.solid.verts.length !== before.verts.length) {
+      app.state.items = []; app.state.conds = []; delete app.state.spec.names;
+      if (+app.state.spec.apex >= app.solid.baseSize) app.state.spec.apex = 'center';
+      resetUi(); refresh(true);
+    }
   }
 });
 

@@ -484,14 +484,15 @@ export class Plot {
     c.addEventListener('pointercancel', up);
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
-      const [px, py] = pos(e), f = Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015));
+      // с Shift колесо присылает прокрутку вбок
+      const [px, py] = pos(e), f = Math.exp(-(e.deltaY || e.deltaX) * (e.deltaMode ? 0.05 : 0.0015));
       if (e.shiftKey) this.zoomAt(px, py, 1, f); else this.zoomAt(px, py, f);
     }, { passive: false });
     c.addEventListener('dblclick', () => { this.fit(); this.draw(); this.onView(); });
     c.addEventListener('keydown', (e) => {
       const step = 40, v = this.v;
       const k = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-      if (k) { v.cx += k[0] / v.kx; v.cy -= k[1] / v.ky; this.draw(); this.onView(); }
+      if (k) { v.cx += k[0] / v.kx; v.cy -= k[1] / v.ky; this.touched[this.mode] = true; this.draw(); this.onView(); }
       else if (e.key === '+' || e.key === '=') this.zoomAt(this.W / 2, this.H / 2, 1.25);
       else if (e.key === '-' || e.key === '−') this.zoomAt(this.W / 2, this.H / 2, 0.8);
       else if (e.key === '0') { this.fit(); this.draw(); this.onView(); }

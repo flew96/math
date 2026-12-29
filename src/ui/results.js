@@ -7,9 +7,10 @@ import { buildTrace } from '../geom/trace.js';
 import { explain } from '../geom/explain.js';
 import { $, app, ui, view, refresh, toolsNow, commit } from './store.js';
 import { COLORS } from './scene.js';
+import { parseNames } from '../geom/solids.js';
 import { fitBtn, fitForm, depMark } from './conditions.js';
 import { toast } from './notify.js';
-import { esc, dot as dotF } from './util.js';
+import { esc, dot as dotF, morph } from './util.js';
 import { icon, legend, legendShape } from './icons.js';
 import { tx } from '../i18n.js';
 
@@ -69,10 +70,11 @@ function sectionExtras(it, r) {
 }
 
 export function renderResults() {
-  const el = $('#results');
   $('#results-panel').hidden = !app.state.items.length; // что делать без построений, подсказывает строка над чертежом
-  el.innerHTML = app.state.items.map((it) => {
-    const r = app.ctx.results.get(it.id);
+  // в размерах ошибка: на чертеже прежняя фигура, и ответы к ней были бы ответами к другой задаче
+  const stale = !!app.specError;
+  morph($('#results'), (stale ? `<p class="err">${tx`Ответов пока нет: в размерах фигуры ошибка.`}</p>` : '') + app.state.items.map((it) => {
+    const res = app.ctx.results.get(it.id), r = stale ? { title: res.title, rows: [], notes: [] } : res;
     const isPoint = it.kind === 'point';
     let body = '';
     if (isPoint && it.def.t === 'ratio') {
@@ -92,7 +94,7 @@ export function renderResults() {
     if (rows.length) body += '<dl>' + rows.map((x, i) => `<dt>${esc(x.k)}</dt><dd><b>${esc(x.v)}</b>${x.a ? ` <span class="approx">≈ ${x.a}</span>` : ''}${fitBtn(it.id, String(i), x)}${depMark(`${it.id}|${i}`)}</dd>`).join('') + '</dl>';
     body += fitForm(it.id);
     body += r.notes.map((n) => `<p class="note">${esc(n)}</p>`).join('');
-    const sol = isPoint ? null : explain(it, app.ctx);
+    const sol = isPoint || stale ? null : explain(it, app.ctx);
     if (sol) body += `<details class="sol"${ui.solOpen.has(it.id) ? ' open' : ''}><summary>${icon('right')}${tx`Решение методом координат`}</summary><ol>${sol.map((l) => `<li>${esc(l)}</li>`).join('')}</ol></details>`;
     const title = isPoint
       ? `<h3>${tx`Точка`} <input class="rename" data-rename value="${esc(it.name)}" maxlength="4" aria-label="${tx`Имя точки`}" title="${tx`Имя можно изменить`}"></h3>`
@@ -101,7 +103,7 @@ export function renderResults() {
       <header>${legend(isPoint ? 'point' : legendShape(it.kind))}${title}
       ${isPoint ? '' : `<button class="ib" data-act="hide" title="${it.hide ? tx`Показать на чертеже` : tx`Скрыть на чертеже`}" aria-label="${it.hide ? tx`Показать на чертеже` : tx`Скрыть на чертеже`}">${icon(it.hide ? 'eyeOff' : 'eye')}</button>`}
       <button class="ib" data-act="del" title="${tx`Удалить`}" aria-label="${tx`Удалить`}">${icon('x')}</button></header>${body}</article>`;
-  }).join('');
+  }).join(''));
 }
 
 $('#results').addEventListener('click', (e) => {
@@ -146,7 +148,10 @@ $('#results').addEventListener('change', (e) => {
     it.def = { ...it.def, ang: t.value };
     refresh();
   } else if ('rename' in t.dataset) {
-    const name = t.value.trim();
+    // «K1» и «K₁» — одно имя; несколько букв подряд спутались бы с отрезком
+    let name = null;
+    try { const all = parseNames(t.value); if (all?.length === 1) [name] = all; } catch { /* посторонние знаки */ }
+    if (!name && t.value.trim()) toast(tx`Имя точки — одна буква, за ней может идти номер или штрих: M, K₁, P'`);
     if (!name || name === it.name) { t.value = it.name; return; }
     if (app.ctx.used.has(name)) { t.value = it.name; toast(tx`Имя «${name}» уже занято`); return; }
     commit();

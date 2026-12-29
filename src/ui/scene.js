@@ -5,7 +5,7 @@ import { toFloat } from '../math/vec.js';
 import { refsOf } from '../geom/construct.js';
 import { ANGLE_STEP } from '../geom/round.js';
 import { cutSolid } from './cut.js';
-import { dot as dotF, gcd, floatPlanes } from './util.js';
+import { dot as dotF, cross as crossF, sub as subF, gcd, floatPlanes } from './util.js';
 
 // Цвета построений заданы в style.css (--c0…--c5): у светлой и тёмной темы свои оттенки
 export const COLORS = [0, 1, 2, 3, 4, 5].map((i) => `var(--c${i})`);
@@ -104,10 +104,19 @@ export function snapPick(pk, S, solid) {
   const e1 = S.verts[f[1]].map((x, q) => x - o[q]), e2 = S.verts[f[f.length - 1]].map((x, q) => x - o[q]);
   const w = pk.p.map((x, q) => x - o[q]);
   const a11 = dotF(e1, e1), a12 = dotF(e1, e2), a22 = dotF(e2, e2), b1 = dotF(w, e1), b2 = dotF(w, e2), det = a11 * a22 - a12 * a12;
-  const u = Math.round(((b1 * a22 - b2 * a12) / det) * SNAP), v = Math.round(((b2 * a11 - b1 * a12) / det) * SNAP);
+  const u0 = Math.round(((b1 * a22 - b2 * a12) / det) * SNAP), v0 = Math.round(((b2 * a11 - b1 * a12) / det) * SNAP);
+  const at = (u, v) => o.map((x, q) => x + (e1[q] * u + e2[q] * v) / SNAP);
+  // у края треугольной грани ближайший узел сетки может лежать уже за ребром — берём ближайший из тех, что на грани
+  const nrm = S.planes[pk.f].n;
+  const inside = (p) => f.every((i, k) => { const a = S.verts[i]; return dotF(crossF(subF(S.verts[f[(k + 1) % f.length]], a), subF(p, a)), nrm) >= -1e-9; });
+  let u = u0, v = v0, best = Infinity;
+  for (let i = u0 - 2; i <= u0 + 2; i++) for (let j = v0 - 2; j <= v0 + 2; j++) {
+    const p = at(i, j), d = Math.hypot(...subF(p, pk.p));
+    if (d < best - 1e-9 && inside(p)) { best = d; u = i; v = j; }
+  }
   return {
     def: { t: 'face', f: pk.f, u: `${u}/${SNAP}`, v: `${v}/${SNAP}` },
-    p: o.map((x, q) => x + (e1[q] * u + e2[q] * v) / SNAP),
+    p: at(u, v),
     label: tx`на грани ${solid.faceNames[pk.f]}`,
   };
 }
